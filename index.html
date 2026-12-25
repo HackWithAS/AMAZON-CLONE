@@ -1,151 +1,110 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head> 
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CSS level 1</title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An educational storefront clone with a sample catalog and local cart. Not affiliated with Amazon.">
+  <meta name="color-scheme" content="light">
+  <title>Amazon Clone | Learning Storefront</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.js"></script>
 </head>
-<body>
-    <header>
-        <div class="navbar">
-            <div class="nav-logo border">
-                <div class="logo"></div>
-            </div>
-            <div class="nav-address border">
-                <p class="add-first">deliver to</p>
-                <div class="add-icon">
-                    <i class="fa-solid fa-location-dot"></i>
-                    <p class="add-second">india</p>
-                </div>
-        </div>
-        <div class="nav-search">
-            <select class="search-select">
-                <option>All</option>
-            </select>
-            <input placeholder="search Amazon " class="search-input" type="text">
-            <div class="search-icon">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            </div>
-        </div>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="demo-banner">Educational demo · Not affiliated with Amazon · No real purchases</div>
+    <div class="navbar">
+      <a class="nav-logo" href="#top" aria-label="Amazon Clone demo home">
+        <img src="Amazon-Logo.webp" alt="Amazon" width="120" height="60">
+        <span>CLONE / DEMO</span>
+      </a>
+      <div class="nav-address"><span aria-hidden="true">📍</span><span><small>Demo location</small><strong>India</strong></span></div>
+      <form id="search-form" class="nav-search" role="search">
+        <label class="sr-only" for="search-category">Search category</label>
+        <select id="search-category">
+          <option value="all">All</option><option value="gaming">Gaming</option>
+          <option value="kitchen">Kitchen</option><option value="toys">Toys</option>
+        </select>
+        <label class="sr-only" for="search-input">Search sample products</label>
+        <input id="search-input" type="search" placeholder="Search sample products" autocomplete="off">
+        <button type="submit" aria-label="Search"><span aria-hidden="true">⌕</span></button>
+      </form>
+      <button id="open-cart" class="nav-cart" type="button" aria-haspopup="dialog" aria-label="Open cart, 0 items"><span aria-hidden="true">🛒</span> Cart <strong id="cart-count">0</strong></button>
+    </div>
+    <nav class="panel" aria-label="Product categories">
+      <a href="#catalog">Browse products</a>
+      <button type="button" data-category="all" aria-pressed="true">All</button>
+      <button type="button" data-category="gaming" aria-pressed="false">Gaming</button>
+      <button type="button" data-category="kitchen" aria-pressed="false">Kitchen</button>
+      <button type="button" data-category="toys" aria-pressed="false">Toys</button>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="hero-content">
+        <span class="eyebrow">Frontend practice project</span>
+        <h1 id="hero-heading">A little of everything.</h1>
+        <p>Explore a mock catalog, compare sample prices and build a cart without making a real purchase.</p>
+        <a class="primary-button" href="#catalog">Explore the demo</a>
+      </div>
+    </section>
 
-        <div class="nav-signin border">
-    <p><span>Hello, sign in</span></p>
-    <p class="nav-second">Account & Lists</p>
-</div>
-<div class="nav-return border">
-    <p><span>Return</span></p>
-    <p class="nav-second">& Orders</p>
-</div>
-<div class="nav-cart border">
-    <i class="fa-solid fa-cart-shopping"></i>
-     Cart
-</div> 
-        </div>
-<div class="panel">
-    <div class="panel-all">
-        <i class="fa-solid fa-bars"></i>
-        All
-     </div>
-     <div class="panel-ops border">
-        <p>Today's Deals</p>
-        <p>Customer Service</p>
-        <p>Registry</p>
-        <p>Gift Cards</p>
-        <p>Sell</p>
-     </div>
-     <div class="panel-deals">
-        Shop deals in Electronics
-     </div>
-</div>
-    </header> 
-    
-    <div class="hero-section">
-         
-         </div>
+    <section class="category-section shell" aria-labelledby="category-heading">
+      <div class="section-heading">
+        <div><p class="eyebrow">Start browsing</p><h2 id="category-heading">Shop by category</h2></div>
+        <p>Choose a department to narrow the sample catalog.</p>
+      </div>
+      <div class="category-grid">
+        <button class="category-card" type="button" data-browse="gaming">
+          <img src="box1_image.jpg" width="350" height="240" alt="" loading="lazy"><span>Get your game on</span><small>Shop gaming →</small>
+        </button>
+        <button class="category-card" type="button" data-browse="kitchen">
+          <img src="box2_image.jpg" width="350" height="240" alt="" loading="lazy"><span>Kitchen essentials</span><small>Explore kitchen →</small>
+        </button>
+        <button class="category-card" type="button" data-browse="toys">
+          <img src="box3_image.jpg" width="350" height="240" alt="" loading="lazy"><span>Discover playful finds</span><small>Shop toys →</small>
+        </button>
+      </div>
+    </section>
 
-        <div class="shop-section">
-            <div class="box1 box">
-              <div class="box-content">
-                  <h2>Get your game on</h2>
-                <div class="box-img" style="background-image: url('box1_image.jpg');"></div>
-                <p>Shop gaming</p>
-            </div>
-              </div>
-            <div class="box2 box">
-                <div class="box-content">
-                  <h2>Top categories in Kitchen appliances</h2>
-                <div class="box-img" style="background-image: url('box2_image.jpg');"></div>
-                <p>Explore all products in Kitchens</p>
-            </div></div>
-            <div class="box3 box">
-                <div class="box-content">
-                  <h2>Toy under $25</h2>
-                <div class="box-img" style="background-image: url('box3_image.jpg');"></div>
-                <p>Shop now</p>
-            </div></div>
-        </div>
-        <footer>
-            <div class="foot-panel1">
-                back to top
-            </div>
-            <div class="foot-panel2">
-                <ul>
-                    <p>Get to Know Us</p>
-                    <a>Careers</a>
-                    <a>Blog</a>
-                    <a>About Amazon</a>
-                    <a>Investor Relations</a>
-                    <a>Amazon Devices</a>
-                     <a>Amazon Science</a>
-                </ul>
-                <ul>
-                    <p>Make Money with Us </p>
-                    <a>Sell products on Amazon</a>
-                    <a>Sell on Amazon Business</a>  
-                    <a>Sell apps on Amazon</a>
-                    <a>Become an Affiliate</a>
-                    <a>Advertise Your Products</a>
-                    <a>Self-Publish with Us</a>
-                    <a>Host an Amazon Hub</a>
-                    <a>› See More Make Money with Us</a>
-                </ul>
-                <ul>
-                    <p>Amazon Payment Products</p>
-                    <a>Amazon Business Card</a>
-                    <a>Shop with Points</a>
-                    <a>Reload Your Balance</a>
-                    <a>Amazon Currency Converter</a>
-                    </ul>
-                <ul>
-                    <p>Let Us Help You</p>
-                    <a>Your Account</a>
-                    <a>Your Orders</a>
-                    <a>Shipping Rates & Policies</a>
-                    <a>Returns & Replacements</a>
-                    <a>Manage Your Content and Devices</a>
-                    <a>Amazon Assistant</a>
-                    <a>Help</a>
-                 </div>
-                 <div class="foot-panel3">
-                    <div class="logo"></div>
+    <section id="catalog" class="catalog-section shell" aria-labelledby="catalog-heading">
+      <div class="section-heading">
+        <div><p class="eyebrow">Demo catalog</p><h2 id="catalog-heading">Find your favorites</h2></div>
+        <p id="result-count" aria-live="polite">Loading products…</p>
+      </div>
+      <div class="toolbar">
+        <label for="sort">Sort by <select id="sort">
+          <option value="featured">Featured</option><option value="price-low">Price: low to high</option>
+          <option value="price-high">Price: high to low</option><option value="rating">Rating</option><option value="name">Name</option>
+        </select></label>
+        <label class="check-label"><input type="checkbox" id="under-25"> Under $25</label>
+        <button type="button" class="text-button" id="reset-filters">Reset filters</button>
+      </div>
+      <div id="product-grid" class="product-grid"></div>
+      <div id="empty-results" class="empty-state" hidden><h3>No matching products</h3><p>Try another search or reset your filters.</p><button id="empty-reset" class="primary-button" type="button">Clear filters</button></div>
+      <noscript><p class="empty-state">Enable JavaScript to browse sample products and manage your local cart.</p></noscript>
+    </section>
+  </main>
 
-                 </div>
-                 <div class="foot-panel4">
-                    <div class="pages"> 
-                       <a>Condition of Use</a>
-                          <a>Privacy Notice</a>
-                         <a>Your Ads Privacy Choices</a>
+  <footer>
+    <a class="back-to-top" href="#top">Back to top ↑</a>
+    <div class="footer-content shell">
+      <div><h2>Amazon Clone</h2><p>An independent UI learning project by HackWithAS. Sample products, prices and ratings are fictional.</p></div>
+      <div><h3>Explore</h3><a href="#category-heading">Categories</a><a href="#catalog">Sample catalog</a></div>
+      <div><h3>About your data</h3><p>Cart quantities are saved in this browser. No sign-in, payment details or actual order processing.</p></div>
+    </div>
+    <p class="copyright">Practice project. Amazon trademarks and visual assets are retained for identification; this site is not an official Amazon service.</p>
+  </footer>
 
-                    </div>
-                    <div class="copyright">
-                        <p>© 1996-2023, Amazon.com, Inc. or its affiliates</p>
-                 </div>
-        </footer>
-   
-
+  <dialog id="cart-dialog" aria-labelledby="cart-heading">
+    <div class="cart-content">
+      <div class="cart-header"><h2 id="cart-heading">Your demo cart</h2><button id="close-cart" type="button" class="close-button" aria-label="Close cart" autofocus>×</button></div>
+      <p class="muted">Practice shopping only. No checkout or charges.</p>
+      <div id="cart-empty" class="empty-state"><span aria-hidden="true">🛒</span><h3>Your cart is empty</h3><p>Add a product to get started.</p></div>
+      <ul id="cart-items" class="cart-items"></ul>
+      <div class="cart-footer"><div><span>Subtotal (sample prices)</span><strong id="subtotal">$0.00</strong></div><button id="clear-cart" type="button" class="secondary-button">Clear cart</button></div>
+    </div>
+  </dialog>
+  <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>
-   
