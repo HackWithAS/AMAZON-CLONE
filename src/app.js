@@ -1,0 +1,116 @@
+import { catalog } from './catalog.js';
+import { filterCatalog, MAX_QUANTITY, money, setQuantity, summarizeCart } from './store.js';
+import { loadCart, saveCart } from './storage.js';
+import { renderProducts, renderCart } from './view.js';
+
+const $ = selector => document.querySelector(selector);
+const filters = { category: 'all', query: '', sort: 'featured', under25: false };
+let storage;
+try { storage = window.localStorage; } catch { /* storage can be restricted */ }
+const cart = loadCart(storage, catalog);
+const search = $('#search-input');
+const category = $('#search-category');
+const sort = $('#sort');
+const under25 = $('#under-25');
+const cartDialog = $('#cart-dialog');
+const cartButton = $('#open-cart');
+const announce = message => { $('#announcement').textContent = message; };
+
+function refreshCatalog() {
+  const products = filterCatalog(catalog, filters);
+  renderProducts($('#product-grid'), products);
+  $('#result-count').textContent = `${products.length} ${products.length === 1 ? 'item' : 'items'}`;
+  $('#empty-results').hidden = products.length !== 0;
+  for (const tab of document.querySelectorAll('[data-category]')) {
+    tab.setAttribute('aria-pressed', String(tab.dataset.category === filters.category));
+  }
+}
+
+function selectCategory(id) {
+  filters.category = id;
+  category.value = id;
+  refreshCatalog();
+}
+
+function resetFilters() {
+  filters.query = search.value = '';
+  filters.sort = sort.value = 'featured';
+  filters.under25 = under25.checked = false;
+  selectCategory('all');
+}
+
+function refreshCart() {
+  const summary = summarizeCart(cart, catalog);
+  $('#cart-count').textContent = String(summary.count);
+  cartButton.setAttribute('aria-label', `Open cart, ${summary.count} items`);
+  renderCart($('#cart-items'), summary);
+  $('#cart-empty').hidden = summary.count > 0;
+  $('#subtotal').textContent = money(summary.subtotal);
+  $('#clear-cart').disabled = summary.count === 0;
+  return summary;
+}
+
+function changeQuantity(id, quantity) {
+  const product = catalog.find(item => item.id === id);
+  if (!product) return;
+  if (quantity > MAX_QUANTITY) {
+    announce(`Maximum quantity for ${product.name} is ${MAX_QUANTITY}.`);
+    return;
+  }
+  if (!setQuantity(cart, id, quantity)) return;
+  const saved = saveCart(storage, cart);
+  refreshCart();
+  announce(`${product.name}: ${cart.get(id) ?? 0} in cart.${saved ? '' : ' Cart storage is unavailable; changes last for this session.'}`);
+}
+
+$('#search-form').addEventListener('submit', event => {
+  event.preventDefault();
+  filters.query = search.value;
+  selectCategory(category.value);
+  $('#catalog-heading').scrollIntoView({ block: 'start' });
+});
+search.addEventListener('input', () => {
+  filters.query = search.value;
+  refreshCatalog();
+});
+category.addEventListener('change', () => selectCategory(category.value));
+sort.addEventListener('change', () => { filters.sort = sort.value; refreshCatalog(); });
+under25.addEventListener('change', () => { filters.under25 = under25.checked; refreshCatalog(); });
+$('#reset-filters').addEventListener('click', resetFilters);
+$('#empty-reset').addEventListener('click', resetFilters);
+
+document.addEventListener('click', event => {
+  const tab = event.target.closest('[data-category]');
+  if (tab) selectCategory(tab.dataset.category);
+  const link = event.target.closest('[data-browse]');
+  if (link) {
+    selectCategory(link.dataset.browse);
+    $('#catalog-heading').scrollIntoView({ block: 'start' });
+  }
+  const control = event.target.closest('button[data-action]');
+  if (!control) return;
+  const { action, id } = control.dataset;
+  const quantity = cart.get(id) ?? 0;
+  if (action === 'add' || action === 'increase') changeQuantity(id, quantity + 1);
+  else if (action === 'decrease') changeQuantity(id, quantity - 1);
+  else if (action === 'remove') changeQuantity(id, 0);
+});
+
+cartButton.addEventListener('click', () => {
+  if (!cartDialog.open) cartDialog.showModal();
+});
+$('#close-cart').addEventListener('click', () => cartDialog.close());
+cartDialog.addEventListener('close', () => cartButton.focus());
+cartDialog.addEventListener('click', event => {
+  if (event.target === cartDialog) cartDialog.close();
+});
+$('#clear-cart').addEventListener('click', () => {
+  cart.clear();
+  const saved = saveCart(storage, cart);
+  refreshCart();
+  announce(saved ? 'Cart cleared.' : 'Cart cleared for this session; storage is unavailable.');
+  $('#close-cart').focus();
+});
+
+refreshCatalog();
+refreshCart();

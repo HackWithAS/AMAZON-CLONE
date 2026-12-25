@@ -1,0 +1,102 @@
+"""Exercise the actual local storefront in Chromium with no external services."""
+
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@contextmanager
+def local_server():
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(ROOT)))
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def run(browser, url):
+    for width in (320, 390, 768, 1440):
+        context = browser.new_context(viewport={"width": width, "height": 850})
+        page = context.new_page()
+        errors = []
+        outside = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: outside.append(request.url) if not request.url.startswith(url) else None)
+        page.goto(url)
+
+        expect(page.locator(".product-card")).to_have_count(12)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert page.locator("img").evaluate_all("(imgs) => imgs.every(i => i.complete && i.naturalWidth > 0)")
+        page.locator("#search-input").fill("game controller")
+        expect(page.locator(".product-card")).to_have_count(1)
+        page.locator("#search-input").fill("nonexistent product")
+        expect(page.locator("#empty-results")).to_be_visible()
+        page.get_by_role("button", name="Clear filters").click()
+        expect(page.locator(".product-card")).to_have_count(12)
+
+        page.locator('[data-browse="kitchen"]').click()
+        expect(page.locator(".product-card")).to_have_count(4)
+        page.locator("#under-25").check()
+        expect(page.locator(".product-card")).to_have_count(2)
+        page.locator("#sort").select_option("price-low")
+        expect(page.locator(".product-card h3").first).to_have_text("Mixing bowl set")
+        page.locator("#reset-filters").click()
+
+        page.get_by_role("button", name="Add Wireless game controller to cart").click()
+        page.get_by_role("button", name="Add Wireless game controller to cart").click()
+        page.get_by_role("button", name="Add Jigsaw puzzle to cart").click()
+        expect(page.locator("#cart-count")).to_have_text("3")
+        page.locator("#open-cart").click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        expect(page.locator("#subtotal")).to_have_text("$92.97")
+        increase = page.get_by_role("button", name="Increase quantity of Wireless game controller")
+        increase.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#subtotal")).to_have_text("$132.96")
+        expect(page.get_by_role("button", name="Increase quantity of Wireless game controller")).to_be_focused()
+        page.get_by_role("button", name="Decrease quantity of Wireless game controller").click()
+        expect(page.locator("#subtotal")).to_have_text("$92.97")
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        expect(page.locator("#open-cart")).to_be_focused()
+
+        page.reload()
+        expect(page.locator("#cart-count")).to_have_text("3")
+        page.locator("#open-cart").click()
+        page.get_by_role("button", name="Remove Jigsaw puzzle").click()
+        expect(page.locator("#subtotal")).to_have_text("$79.98")
+        page.locator("#clear-cart").click()
+        expect(page.locator("#cart-empty")).to_be_visible()
+        expect(page.locator("#subtotal")).to_have_text("$0.00")
+        page.reload()
+        expect(page.locator("#cart-count")).to_have_text("0")
+        assert not errors, errors
+        assert not outside, outside
+        context.close()
+        print(f"PASS: {width}px responsive width, search/filter/sort, add/remove/clear, totals, reload, keyboard dialog, no third-party requests")
+
+
+if __name__ == "__main__":
+    with local_server() as url, sync_playwright() as playwright:
+        options = {"headless": True}
+        if os.environ.get("CHROME"):
+            options["executable_path"] = os.environ["CHROME"]
+        browser = playwright.chromium.launch(**options)
+        try:
+            run(browser, url)
+        finally:
+            browser.close()
