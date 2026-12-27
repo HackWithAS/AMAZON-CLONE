@@ -82,6 +82,28 @@ def run(browser, url):
         expect(page.get_by_role("button", name="Increase quantity of Wireless game controller")).to_be_focused()
         page.get_by_role("button", name="Decrease quantity of Wireless game controller").click()
         expect(page.locator("#subtotal")).to_have_text("$92.97")
+        if width > 640:
+            # Pointer movement across the drawer edge must not turn an inside
+            # gesture into a backdrop dismissal, while a true outside tap does.
+            bounds = page.locator("#cart-dialog").bounding_box()
+            assert bounds and bounds["x"] > 8
+            edge = bounds["x"]
+            y = bounds["y"] + 200
+            page.mouse.move(edge + 2, y)
+            page.mouse.down()
+            page.mouse.move(edge - 2, y)
+            page.mouse.up()
+            expect(page.get_by_role("dialog")).to_be_visible()
+            page.mouse.move(edge - 2, y)
+            page.mouse.down()
+            page.mouse.move(edge + 2, y)
+            page.mouse.up()
+            expect(page.get_by_role("dialog")).to_be_visible()
+            page.mouse.click(edge - 8, y)
+            expect(page.get_by_role("dialog")).not_to_be_visible()
+            expect(page.locator("#open-cart")).to_be_focused()
+            page.locator("#open-cart").click()
+            expect(page.get_by_role("dialog")).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.get_by_role("dialog")).not_to_be_visible()
         expect(page.locator("#open-cart")).to_be_focused()

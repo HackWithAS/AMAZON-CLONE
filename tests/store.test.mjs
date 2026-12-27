@@ -282,3 +282,91 @@ test('catalog navigation moves focus only on explicit actions', async t => {
     globalThis.window = previousWindow;
   }
 });
+
+
+test('cart backdrop dismisses only a deliberate outside press and release', async t => {
+  const nodes = new Map();
+  let mockDocument;
+  function node() {
+    const listeners = new Map();
+    return {
+      dataset: {}, open: false,
+      setAttribute() {},
+      contains() { return false; },
+      append() {},
+      replaceChildren() {},
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      showModal() { this.open = true; },
+      close() { this.open = false; this.dispatch('close'); },
+      focus() { mockDocument.activeElement = this; },
+      getBoundingClientRect() { return { left: 500, right: 1000, top: 0, bottom: 800 }; },
+    };
+  }
+  mockDocument = {
+    ...node(),
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = { ...node(), localStorage: { getItem: () => null, setItem() {} } };
+  const cart = mockDocument.querySelector('#cart-dialog');
+  const open = mockDocument.querySelector('#open-cart');
+  const child = node();
+  const pointer = (target, clientX, pointerId = 1) =>
+    ({ target, clientX, clientY: 300, pointerId, isPrimary: true, button: 0, detail: 1 });
+  const inside = pointer(child, 750);
+  const outside = pointer(cart, 300);
+  const insideDialog = pointer(cart, 750);
+  const gesture = (down, up, click) => {
+    cart.dispatch('pointerdown', down);
+    cart.dispatch('pointerup', up);
+    cart.dispatch('click', click);
+  };
+  try {
+    await import('../src/app.js?cart-backdrop');
+    await t.test('dragging from a cart child to the backdrop stays open', () => {
+      open.dispatch('click');
+      gesture(inside, outside, outside);
+      assert.equal(cart.open, true);
+    });
+    await t.test('dragging from backdrop to inside also stays open', () => {
+      open.dispatch('click');
+      gesture(outside, inside, insideDialog);
+      assert.equal(cart.open, true);
+    });
+    await t.test('clicks inside the dialog itself never dismiss it', () => {
+      open.dispatch('click');
+      gesture(insideDialog, insideDialog, insideDialog);
+      assert.equal(cart.open, true);
+    });
+    await t.test('cancelled pointer sequence does not dismiss', () => {
+      open.dispatch('click');
+      cart.dispatch('pointerdown', outside);
+      cart.dispatch('pointercancel', outside);
+      cart.dispatch('click', outside);
+      assert.equal(cart.open, true);
+    });
+    await t.test('a deliberate backdrop click closes and restores focus', () => {
+      open.dispatch('click');
+      gesture(outside, outside, outside);
+      assert.equal(cart.open, false);
+      assert.equal(mockDocument.activeElement, open);
+    });
+    await t.test('the explicit close button still closes the cart', () => {
+      open.dispatch('click');
+      mockDocument.querySelector('#close-cart').dispatch('click');
+      assert.equal(cart.open, false);
+      assert.equal(mockDocument.activeElement, open);
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});

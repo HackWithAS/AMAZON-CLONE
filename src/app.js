@@ -130,9 +130,44 @@ cartButton.addEventListener('click', () => {
   if (!cartDialog.open) cartDialog.showModal();
 });
 $('#close-cart').addEventListener('click', () => cartDialog.close());
-cartDialog.addEventListener('close', () => cartButton.focus());
+
+// A modal retargets backdrop events to the dialog. A drag that starts or
+// ends inside it can also produce a click on the dialog (the common ancestor).
+const outsideCart = event => {
+  const rect = cartDialog.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX >= rect.right
+    || event.clientY < rect.top || event.clientY >= rect.bottom;
+};
+let backdropPointer = null;
+let backdropReleased = false;
+function resetBackdropPress() {
+  backdropPointer = null;
+  backdropReleased = false;
+}
+cartDialog.addEventListener('pointerdown', event => {
+  if (!event.isPrimary) return;
+  resetBackdropPress();
+  if (event.button === 0 && event.target === cartDialog && outsideCart(event)) {
+    backdropPointer = event.pointerId;
+  }
+});
+cartDialog.addEventListener('pointerup', event => {
+  if (backdropPointer === event.pointerId) {
+    backdropReleased = event.target === cartDialog && outsideCart(event);
+  }
+});
+cartDialog.addEventListener('pointercancel', event => {
+  if (backdropPointer === event.pointerId) resetBackdropPress();
+});
+cartDialog.addEventListener('close', () => {
+  resetBackdropPress();
+  cartButton.focus();
+});
 cartDialog.addEventListener('click', event => {
-  if (event.target === cartDialog) cartDialog.close();
+  const dismiss = backdropReleased && event.detail > 0
+    && event.target === cartDialog && outsideCart(event);
+  resetBackdropPress();
+  if (dismiss) cartDialog.close();
 });
 $('#clear-cart').addEventListener('click', () => {
   cart.clear();
