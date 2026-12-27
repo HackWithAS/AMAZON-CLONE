@@ -1,13 +1,15 @@
 import { catalog } from './catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, setQuantity, summarizeCart } from './store.js';
-import { loadCart, saveCart } from './storage.js';
+import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from './storage.js';
 import { renderProducts, renderCart } from './view.js';
 
 const $ = selector => document.querySelector(selector);
 const filters = { category: 'all', query: '', sort: 'featured', under25: false };
 let storage;
 try { storage = window.localStorage; } catch { /* storage can be restricted */ }
-const cart = loadCart(storage, catalog);
+let cart = loadCart(storage, catalog);
+// Once a write fails, preserve this tab's unsaved changes instead of replacing them.
+let hasUnsavedChanges = false;
 const search = $('#search-input');
 const category = $('#search-category');
 const sort = $('#sort');
@@ -50,6 +52,21 @@ function refreshCart() {
   return summary;
 }
 
+function syncStoredCart() {
+  if (hasUnsavedChanges) return;
+  const latest = readStoredCart(storage, catalog);
+  if (latest === null) return;
+  if (cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity)) return;
+  cart = latest;
+  refreshCart();
+}
+
+function persistCart() {
+  const saved = saveCart(storage, cart);
+  hasUnsavedChanges = !saved;
+  return saved;
+}
+
 function changeQuantity(id, quantity) {
   const product = catalog.find(item => item.id === id);
   if (!product) return;
@@ -58,7 +75,7 @@ function changeQuantity(id, quantity) {
     return;
   }
   if (!setQuantity(cart, id, quantity)) return;
-  const saved = saveCart(storage, cart);
+  const saved = persistCart();
   refreshCart();
   announce(`${product.name}: ${cart.get(id) ?? 0} in cart.${saved ? '' : ' Cart storage is unavailable; changes last for this session.'}`);
 }
@@ -90,6 +107,8 @@ document.addEventListener('click', event => {
   const control = event.target.closest('button[data-action]');
   if (!control) return;
   const { action, id } = control.dataset;
+  // Re-read before applying an action so a delayed storage event cannot lose changes.
+  syncStoredCart();
   const quantity = cart.get(id) ?? 0;
   if (action === 'add' || action === 'increase') changeQuantity(id, quantity + 1);
   else if (action === 'decrease') changeQuantity(id, quantity - 1);
@@ -106,10 +125,18 @@ cartDialog.addEventListener('click', event => {
 });
 $('#clear-cart').addEventListener('click', () => {
   cart.clear();
-  const saved = saveCart(storage, cart);
+  const saved = persistCart();
   refreshCart();
   announce(saved ? 'Cart cleared.' : 'Cart cleared for this session; storage is unavailable.');
   $('#close-cart').focus();
+});
+
+// Storage events only reach other tabs and may arrive late; use the latest value,
+// not event.newValue, which may already be outdated.
+window.addEventListener('storage', event => {
+  if (storage && event.storageArea === storage && (event.key === STORAGE_KEY || event.key === null)) {
+    syncStoredCart();
+  }
 });
 
 refreshCatalog();
