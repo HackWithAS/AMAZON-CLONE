@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog, categories } from '../src/catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, normalizeCart, setQuantity, summarizeCart } from '../src/store.js';
-import { loadCart, saveCart, STORAGE_KEY } from '../src/storage.js';
+import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from '../src/storage.js';
 
 test('catalog contains unique IDs and integer cent prices', () => {
   assert.equal(new Set(catalog.map(product => product.id)).size, catalog.length);
@@ -72,4 +72,116 @@ test('storage failures and malformed data never stop the storefront', () => {
   assert.equal(saveCart(broken, new Map()), false);
   assert.equal(loadCart({ getItem: () => '{oops' }, catalog).size, 0);
   assert.equal(loadCart(undefined, catalog).size, 0);
+});
+
+
+test('stored empty state differs from unavailable storage', () => {
+  assert.equal(readStoredCart({ getItem() { throw Error('unavailable'); } }, catalog), null);
+  assert.deepEqual([...readStoredCart({ getItem: () => null }, catalog)], []);
+  assert.deepEqual([...readStoredCart({ getItem: () => '{bad' }, catalog)], []);
+});
+
+test('storefront reflects other tabs, applies actions to the latest cart, and keeps unsaved changes', async () => {
+  const nodes = new Map();
+  function node() {
+    const listeners = new Map();
+    return {
+      dataset: {}, children: [],
+      setAttribute() {},
+      contains() { return false; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      focus() {},
+    };
+  }
+  const mockDocument = {
+    ...node(),
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  let stored = '{"car":1}', failWrite = false, failRead = false;
+  const storage = {
+    getItem() {
+      if (failRead) throw Error('read failed');
+      return stored;
+    },
+    setItem(_key, value) {
+      if (failWrite) throw Error('write failed');
+      stored = value;
+    },
+  };
+  const mockWindow = { ...node(), localStorage: storage };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = mockWindow;
+  const count = () => mockDocument.querySelector('#cart-count').textContent;
+  const subtotal = () => mockDocument.querySelector('#subtotal').textContent;
+  const storageEvent = (key = STORAGE_KEY, storageArea = storage) =>
+    mockWindow.dispatch('storage', { key, storageArea, newValue: '{"car":1}' });
+  const action = (action, id) => mockDocument.dispatch('click', {
+    target: { closest(selector) { return selector === 'button[data-action]' ? { dataset: { action, id } } : null; } },
+  });
+  try {
+    await import('../src/app.js?cart-sync');
+    assert.equal(count(), '1');
+
+    // A stale event payload cannot replace the storage's newer value.
+    stored = '{"car":2,"puzzle":1}';
+    storageEvent();
+    assert.equal(count(), '3');
+    assert.equal(subtotal(), '$52.97');
+
+    // Another tab writes, but its event hasn't arrived yet. Preserve its added item.
+    stored = '{"car":2,"puzzle":1,"teddy":1}';
+    action('add', 'car');
+    assert.deepEqual(JSON.parse(stored), { car: 3, puzzle: 1, teddy: 1 });
+    assert.equal(count(), '5');
+
+    stored = '{"car":1}';
+    storageEvent('different.key');
+    storageEvent(STORAGE_KEY, {});
+    assert.equal(count(), '5', 'irrelevant storage events must not update the cart');
+    storageEvent();
+    assert.equal(count(), '1');
+
+    failRead = true;
+    storageEvent();
+    assert.equal(count(), '1', 'unavailable storage must not erase a visible cart');
+    failRead = false;
+
+    failWrite = true;
+    action('increase', 'car');
+    assert.equal(count(), '2');
+    stored = '{"puzzle":1}';
+    storageEvent();
+    assert.equal(count(), '2', 'unsaved changes must remain in the session');
+    action('increase', 'car');
+    assert.equal(count(), '3');
+
+    failWrite = false;
+    action('increase', 'car');
+    assert.deepEqual(JSON.parse(stored), { car: 4 });
+    assert.equal(count(), '4');
+    stored = null;
+    storageEvent(null);
+    assert.equal(count(), '0');
+    assert.equal(subtotal(), '$0.00');
+
+    stored = '{"puzzle":2}';
+    storageEvent();
+    assert.equal(count(), '2');
+    mockDocument.querySelector('#clear-cart').dispatch('click');
+    assert.deepEqual(JSON.parse(stored), {});
+    assert.equal(count(), '0');
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
 });
