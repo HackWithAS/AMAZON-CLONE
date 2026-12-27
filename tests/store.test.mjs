@@ -185,3 +185,100 @@ test('storefront reflects other tabs, applies actions to the latest cart, and ke
     globalThis.window = previousWindow;
   }
 });
+
+
+test('catalog navigation moves focus only on explicit actions', async t => {
+  const nodes = new Map();
+  let mockDocument;
+  function node() {
+    const listeners = new Map();
+    return {
+      value: '', dataset: {}, children: [],
+      setAttribute() {},
+      contains() { return false; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      focus(options) { mockDocument.activeElement = this; this.focusOptions = options; },
+      scrollIntoView(options) { this.scrollOptions = options; },
+    };
+  }
+  mockDocument = {
+    ...node(),
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = { ...node(), localStorage: { getItem: () => null, setItem() {} } };
+  const $ = selector => mockDocument.querySelector(selector);
+  const search = $('#search-input');
+  const heading = $('#catalog-heading');
+  function assertHeadingFocus() {
+    assert.ok(mockDocument.activeElement === heading, 'focus should move to the catalog heading');
+    assert.deepEqual(heading.focusOptions, { preventScroll: true });
+    assert.deepEqual(heading.scrollOptions, { block: 'start' });
+  }
+  try {
+    await import('../src/app.js?catalog-focus');
+    await t.test('live search and toolbar reset preserve the current control', () => {
+      search.focus();
+      search.value = 'nonexistent product';
+      search.dispatch('input');
+      assert.equal(mockDocument.activeElement, search);
+      assert.equal($('#result-count').textContent, '0 items');
+      assert.equal($('#empty-results').hidden, false);
+      const sort = $('#sort');
+      sort.focus();
+      sort.value = 'price-low';
+      sort.dispatch('change');
+      assert.equal(mockDocument.activeElement, sort);
+      const reset = $('#reset-filters');
+      reset.focus();
+      reset.dispatch('click');
+      assert.equal(mockDocument.activeElement, reset);
+      assert.equal($('#result-count').textContent, '12 items');
+    });
+    await t.test('empty-results reset returns focus to visible results', () => {
+      search.value = 'nonexistent product';
+      search.dispatch('input');
+      const emptyReset = $('#empty-reset');
+      emptyReset.focus();
+      emptyReset.dispatch('click');
+      assert.equal($('#empty-results').hidden, true);
+      assert.equal($('#result-count').textContent, '12 items');
+      assertHeadingFocus();
+    });
+    await t.test('explicit search submit navigates to results', () => {
+      search.focus();
+      search.value = 'controller';
+      $('#search-category').value = 'all';
+      let prevented = false;
+      $('#search-form').dispatch('submit', { preventDefault() { prevented = true; } });
+      assert.equal(prevented, true);
+      assert.equal($('#result-count').textContent, '1 item');
+      assertHeadingFocus();
+    });
+    await t.test('browse card navigates keyboard focus to the chosen category', () => {
+      search.value = '';
+      search.dispatch('input');
+      const card = node();
+      card.dataset.browse = 'toys';
+      card.focus();
+      card.closest = selector => selector === '[data-browse]' ? card : null;
+      mockDocument.dispatch('click', { target: card });
+      assert.equal($('#search-category').value, 'toys');
+      assert.equal($('#result-count').textContent, '4 items');
+      assertHeadingFocus();
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});

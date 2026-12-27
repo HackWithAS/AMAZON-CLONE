@@ -34,6 +34,13 @@ function selectCategory(id) {
   refreshCatalog();
 }
 
+// Explicit navigation should move both the viewport and the keyboard/AT cursor.
+function goToCatalog() {
+  const heading = $('#catalog-heading');
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start' });
+}
+
 function resetFilters() {
   filters.query = search.value = '';
   filters.sort = sort.value = 'featured';
@@ -84,7 +91,7 @@ $('#search-form').addEventListener('submit', event => {
   event.preventDefault();
   filters.query = search.value;
   selectCategory(category.value);
-  $('#catalog-heading').scrollIntoView({ block: 'start' });
+  goToCatalog();
 });
 search.addEventListener('input', () => {
   filters.query = search.value;
@@ -94,7 +101,11 @@ category.addEventListener('change', () => selectCategory(category.value));
 sort.addEventListener('change', () => { filters.sort = sort.value; refreshCatalog(); });
 under25.addEventListener('change', () => { filters.under25 = under25.checked; refreshCatalog(); });
 $('#reset-filters').addEventListener('click', resetFilters);
-$('#empty-reset').addEventListener('click', resetFilters);
+$('#empty-reset').addEventListener('click', () => {
+  resetFilters();
+  // Reset hides the empty state (and its focused button).
+  goToCatalog();
+});
 
 document.addEventListener('click', event => {
   const tab = event.target.closest('[data-category]');
@@ -102,7 +113,7 @@ document.addEventListener('click', event => {
   const link = event.target.closest('[data-browse]');
   if (link) {
     selectCategory(link.dataset.browse);
-    $('#catalog-heading').scrollIntoView({ block: 'start' });
+    goToCatalog();
   }
   const control = event.target.closest('button[data-action]');
   if (!control) return;
