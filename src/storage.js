@@ -2,12 +2,23 @@ import { normalizeCart } from './store.js';
 
 export const STORAGE_KEY = 'amazon-clone-demo.cart.v1';
 
-export function loadCart(storage, products) {
+// Null means storage could not be accessed; an empty map is a valid stored state.
+export function readStoredCart(storage, products) {
+  let raw;
   try {
-    return normalizeCart(JSON.parse(storage.getItem(STORAGE_KEY)), products);
+    raw = storage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  try {
+    return normalizeCart(JSON.parse(raw), products);
   } catch {
     return new Map();
   }
+}
+
+export function loadCart(storage, products) {
+  return readStoredCart(storage, products) ?? new Map();
 }
 
 export function saveCart(storage, cart) {
