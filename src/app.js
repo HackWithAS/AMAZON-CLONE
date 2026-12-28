@@ -129,6 +129,14 @@ document.addEventListener('click', event => {
   // Re-read before applying an action so a delayed storage event cannot lose changes.
   syncStoredCart();
   const quantity = cart.get(id) ?? 0;
+  // A click can originate from a cart row another tab has already removed.
+  // Its quantity controls edit an existing line, not add a new product.
+  // Do not resurrect that row or persist an unnecessary whole-cart write.
+  if (quantity === 0 && ['increase', 'decrease', 'remove'].includes(action)) {
+    const product = catalog.find(item => item.id === id);
+    if (product) announce(`${product.name} is no longer in the cart.`);
+    return;
+  }
   if (action === 'add' || action === 'increase') changeQuantity(id, quantity + 1);
   else if (action === 'decrease') changeQuantity(id, quantity - 1);
   else if (action === 'remove') changeQuantity(id, 0);
