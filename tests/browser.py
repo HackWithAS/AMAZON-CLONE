@@ -146,6 +146,28 @@ def run(browser, url):
         page.locator("#clear-cart").click()
         expect(page.locator("#cart-dialog [role=status]")).to_have_text("Cart cleared.")
         page.keyboard.press("Escape")
+        # An event can be delayed while an old cart control is still visible.
+        # A quantity/remove action on a line cleared elsewhere must be a no-op.
+        for label in ("Increase quantity of Mini racing car set",
+                      "Decrease quantity of Mini racing car set",
+                      "Remove Mini racing car set"):
+            page.evaluate("localStorage.setItem('amazon-clone-demo.cart.v1', JSON.stringify({ car: 1, puzzle: 1 }))")
+            page.locator("#open-cart").click()
+            expect(page.get_by_role("button", name=label)).to_be_visible()
+            page.evaluate("localStorage.setItem('amazon-clone-demo.cart.v1', JSON.stringify({ puzzle: 2 }))")
+            page.get_by_role("button", name=label).click()
+            expect(page.locator("#cart-count")).to_have_text("2")
+            expect(page.locator("#subtotal")).to_have_text("$25.98")
+            expect(page.get_by_role("button", name="Remove Mini racing car set")).to_have_count(0)
+            expect(page.locator("#cart-dialog [role=status]")).to_have_text("Mini racing car set is no longer in the cart.")
+            assert page.evaluate("JSON.parse(localStorage.getItem('amazon-clone-demo.cart.v1'))") == {"puzzle": 2}
+            page.keyboard.press("Escape")
+        page.get_by_role("button", name="Add Mini racing car set to cart").click()
+        expect(page.locator("#cart-count")).to_have_text("3")
+        page.locator("#open-cart").click()
+        page.locator("#clear-cart").click()
+        page.keyboard.press("Escape")
+
         assert not errors, errors
         assert not outside, outside
         context.close()
