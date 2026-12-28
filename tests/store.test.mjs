@@ -407,11 +407,12 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
     createElement: node,
     createDocumentFragment: node,
   };
-  let stored = '{"car":1}', failWrite = false;
+  let stored = '{"car":1}', failWrite = false, writes = 0;
   const storage = {
     getItem() { return stored; },
     setItem(_key, value) {
       if (failWrite) throw Error('write failed');
+      writes++;
       stored = value;
     },
   };
@@ -475,6 +476,32 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       $('#clear-cart').dispatch('click');
       assert.equal($('#cart-announcement').textContent, 'Cart cleared.');
       close();
+    });
+    for (const staleAction of ['increase', 'decrease', 'remove']) {
+      await t.test(`stale ${staleAction} does not resurrect or write a remotely removed item`, () => {
+        close();
+        stored = '{"car":1,"puzzle":1}';
+        notifyStorage();
+        open();
+        stored = '{"puzzle":2}'; // another tab removed car, event still pending
+        const writesBefore = writes;
+        action(staleAction, 'car');
+        assert.deepEqual(JSON.parse(stored), { puzzle: 2 });
+        assert.equal(writes, writesBefore, 'a stale cart control must not perform a write');
+        assert.equal(count(), '2');
+        assert.equal($('#subtotal').textContent, '$25.98');
+        assert.match($('#cart-announcement').textContent, /no longer in the cart/);
+        close();
+      });
+    }
+    await t.test('a deliberate catalog add can still re-add a removed item', () => {
+      close();
+      stored = '{"puzzle":2}';
+      notifyStorage();
+      action('add', 'car');
+      assert.deepEqual(JSON.parse(stored), { puzzle: 2, car: 1 });
+      assert.equal(count(), '3');
+      assert.equal($('#announcement').textContent, 'Mini racing car set: 1 in cart.');
     });
     await t.test('session resume and dialog opening preserve unsaved changes', () => {
       close();
