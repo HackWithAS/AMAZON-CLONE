@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { catalog, categories } from '../src/catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, normalizeCart, setQuantity, summarizeCart } from '../src/store.js';
 import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from '../src/storage.js';
+
+test('both storage warnings are initially hidden, visible text rather than live-region-only', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const id of ['cart-storage-warning', 'cart-modal-storage-warning']) {
+    assert.match(html, new RegExp('<p id="' + id + '" class="storage-warning" hidden>Cart not saved\.'));
+  }
+});
 
 test('catalog contains unique IDs and integer cent prices', () => {
   assert.equal(new Set(catalog.map(product => product.id)).size, catalog.length);
@@ -502,6 +510,25 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       assert.deepEqual(JSON.parse(stored), { puzzle: 2, car: 1 });
       assert.equal(count(), '3');
       assert.equal($('#announcement').textContent, 'Mini racing car set: 1 in cart.');
+    });
+    await t.test('storage failure visibly warns until a later successful write', () => {
+      close();
+      stored = '{}';
+      notifyStorage();
+      failWrite = true;
+      action('add', 'car');
+      assert.equal($('#cart-storage-warning').hidden, false);
+      open();
+      assert.equal($('#cart-modal-storage-warning').hidden, false);
+      action('increase', 'car');
+      assert.equal($('#cart-modal-storage-warning').hidden, false);
+      failWrite = false;
+      action('increase', 'car');
+      assert.deepEqual(JSON.parse(stored), { car: 3 });
+      assert.equal($('#cart-storage-warning').hidden, true);
+      assert.equal($('#cart-modal-storage-warning').hidden, true);
+      $('#clear-cart').dispatch('click');
+      close();
     });
     await t.test('session resume and dialog opening preserve unsaved changes', () => {
       close();
