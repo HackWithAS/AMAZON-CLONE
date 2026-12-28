@@ -31,6 +31,7 @@
       </form>
       <button id="open-cart" class="nav-cart" type="button" aria-haspopup="dialog" aria-label="Open cart, 0 items"><span aria-hidden="true">🛒</span> Cart <strong id="cart-count">0</strong></button>
     </div>
+    <p id="cart-storage-warning" class="storage-warning" hidden>Cart not saved. Changes are only in this tab until browser storage works again.</p>
     <nav class="panel" aria-label="Product categories">
       <a href="#catalog">Browse products</a>
       <button type="button" data-category="all" aria-pressed="true">All</button>
@@ -100,6 +101,7 @@
     <div class="cart-content">
       <div class="cart-header"><h2 id="cart-heading">Your demo cart</h2><button id="close-cart" type="button" class="close-button" aria-label="Close cart" autofocus>×</button></div>
       <p class="muted">Practice shopping only. No checkout or charges.</p>
+      <p id="cart-modal-storage-warning" class="storage-warning" hidden>Cart not saved. Changes are only in this tab until browser storage works again.</p>
       <div id="cart-empty" class="empty-state"><span aria-hidden="true">🛒</span><h3>Your cart is empty</h3><p>Add a product to get started.</p></div>
       <ul id="cart-items" class="cart-items"></ul>
       <div class="cart-footer"><div><span>Subtotal (sample prices)</span><strong id="subtotal">$0.00</strong></div><button id="clear-cart" type="button" class="secondary-button">Clear cart</button></div>
