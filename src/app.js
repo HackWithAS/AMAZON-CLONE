@@ -79,6 +79,9 @@ function syncStoredCart() {
 function persistCart() {
   const saved = saveCart(storage, cart);
   hasUnsavedChanges = !saved;
+  // The live region is only spoken; also keep the unsaved state visible.
+  $('#cart-storage-warning').hidden = saved;
+  $('#cart-modal-storage-warning').hidden = saved;
   return saved;
 }
 
