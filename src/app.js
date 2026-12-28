@@ -16,7 +16,10 @@ const sort = $('#sort');
 const under25 = $('#under-25');
 const cartDialog = $('#cart-dialog');
 const cartButton = $('#open-cart');
-const announce = message => { $('#announcement').textContent = message; };
+// The modal makes the rest of the page inert, including its live region.
+const announce = message => {
+  $(cartDialog.open ? '#cart-announcement' : '#announcement').textContent = message;
+};
 
 function refreshCatalog() {
   const products = filterCatalog(catalog, filters);
@@ -55,7 +58,12 @@ function refreshCart() {
   renderCart($('#cart-items'), summary);
   $('#cart-empty').hidden = summary.count > 0;
   $('#subtotal').textContent = money(summary.subtotal);
-  $('#clear-cart').disabled = summary.count === 0;
+  const clearButton = $('#clear-cart');
+  // Another tab may clear the cart while the keyboard cursor is on Clear.
+  if (summary.count === 0 && cartDialog.open && document.activeElement === clearButton) {
+    $('#close-cart').focus();
+  }
+  clearButton.disabled = summary.count === 0;
   return summary;
 }
 
@@ -127,7 +135,10 @@ document.addEventListener('click', event => {
 });
 
 cartButton.addEventListener('click', () => {
-  if (!cartDialog.open) cartDialog.showModal();
+  if (!cartDialog.open) {
+    syncStoredCart();
+    cartDialog.showModal();
+  }
 });
 $('#close-cart').addEventListener('click', () => cartDialog.close());
 
@@ -183,6 +194,13 @@ window.addEventListener('storage', event => {
   if (storage && event.storageArea === storage && (event.key === STORAGE_KEY || event.key === null)) {
     syncStoredCart();
   }
+});
+
+// Mobile browsers can freeze/background a page or restore it from history.
+// Refresh the visible cart even if a queued storage event was never delivered.
+window.addEventListener('pageshow', syncStoredCart);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncStoredCart();
 });
 
 refreshCatalog();
