@@ -370,3 +370,130 @@ test('cart backdrop dismisses only a deliberate outside press and release', asyn
     globalThis.window = previousWindow;
   }
 });
+
+
+test('cart refreshes at session boundaries and keeps modal feedback accessible', async t => {
+  const nodes = new Map();
+  let mockDocument;
+  function node() {
+    const listeners = new Map();
+    let disabled = false;
+    return {
+      dataset: {}, open: false, children: [], textContent: '',
+      get disabled() { return disabled; },
+      set disabled(value) {
+        disabled = value;
+        // Model the browser dropping focus when the active control is disabled.
+        if (value && mockDocument.activeElement === this) mockDocument.activeElement = mockDocument.body;
+      },
+      setAttribute() {},
+      contains() { return false; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      showModal() { this.open = true; },
+      close() { this.open = false; this.dispatch('close'); },
+      focus() { mockDocument.activeElement = this; },
+    };
+  }
+  mockDocument = {
+    ...node(), body: {}, visibilityState: 'visible',
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  let stored = '{"car":1}', failWrite = false;
+  const storage = {
+    getItem() { return stored; },
+    setItem(_key, value) {
+      if (failWrite) throw Error('write failed');
+      stored = value;
+    },
+  };
+  const mockWindow = { ...node(), localStorage: storage };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = mockWindow;
+  const $ = selector => mockDocument.querySelector(selector);
+  const count = () => $('#cart-count').textContent;
+  const action = (action, id) => mockDocument.dispatch('click', {
+    target: { closest(selector) { return selector === 'button[data-action]' ? { dataset: { action, id } } : null; } },
+  });
+  const notifyStorage = () => mockWindow.dispatch('storage', { key: STORAGE_KEY, storageArea: storage });
+  const open = () => $('#open-cart').dispatch('click');
+  const close = () => $('#cart-dialog').close();
+  try {
+    await import('../src/app.js?cart-session-boundaries');
+    await t.test('opening cart reads storage before showing the dialog', () => {
+      stored = '{"car":3}';
+      open();
+      assert.equal($('#cart-dialog').open, true);
+      assert.equal(count(), '3');
+      assert.equal($('#subtotal').textContent, '$59.97');
+      close();
+    });
+    await t.test('page restore and return to visible refresh even without a storage event', () => {
+      close();
+      stored = '{"puzzle":2}';
+      mockWindow.dispatch('pageshow', { persisted: true });
+      assert.equal(count(), '2');
+      stored = '{"teddy":4}';
+      mockDocument.visibilityState = 'hidden';
+      mockDocument.dispatch('visibilitychange');
+      assert.equal(count(), '2', 'hide is not a refresh boundary');
+      mockDocument.visibilityState = 'visible';
+      mockDocument.dispatch('visibilitychange');
+      assert.equal(count(), '4');
+    });
+    await t.test('remote clearing moves focus off the newly disabled clear button', () => {
+      stored = '{"car":1}';
+      notifyStorage();
+      open();
+      $('#clear-cart').focus();
+      stored = '{}';
+      notifyStorage();
+      assert.equal($('#clear-cart').disabled, true);
+      assert.equal(mockDocument.activeElement, $('#close-cart'));
+      close();
+    });
+    await t.test('cart announcements target the currently active modal region', () => {
+      close();
+      stored = '{}';
+      notifyStorage();
+      action('add', 'car');
+      assert.equal($('#announcement').textContent, 'Mini racing car set: 1 in cart.');
+      const outsideMessage = $('#announcement').textContent;
+      open();
+      action('increase', 'car');
+      assert.equal($('#cart-announcement').textContent, 'Mini racing car set: 2 in cart.');
+      assert.equal($('#announcement').textContent, outsideMessage);
+      $('#clear-cart').dispatch('click');
+      assert.equal($('#cart-announcement').textContent, 'Cart cleared.');
+      close();
+    });
+    await t.test('session resume and dialog opening preserve unsaved changes', () => {
+      close();
+      stored = '{"car":1}';
+      notifyStorage();
+      failWrite = true;
+      action('increase', 'car');
+      assert.equal(count(), '2');
+      stored = '{"puzzle":3}';
+      mockWindow.dispatch('pageshow', { persisted: true });
+      mockDocument.dispatch('visibilitychange');
+      open();
+      assert.equal(count(), '2');
+      assert.equal($('#subtotal').textContent, '$39.98');
+      close();
+      failWrite = false;
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});
