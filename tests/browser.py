@@ -168,6 +168,28 @@ def run(browser, url):
         page.locator("#clear-cart").click()
         page.keyboard.press("Escape")
 
+        # Quota/restricted storage should not silently lose a visible cart.
+        page.evaluate("""() => {
+            window.demoOriginalSetItem = Storage.prototype.setItem;
+            Storage.prototype.setItem = function() { throw new Error('synthetic quota'); };
+        }""")
+        page.get_by_role("button", name="Add Mini racing car set to cart").click()
+        expect(page.locator("#cart-storage-warning")).to_be_visible()
+        expect(page.locator("#cart-count")).to_have_text("1")
+        page.locator("#open-cart").click()
+        expect(page.locator("#cart-modal-storage-warning")).to_be_visible()
+        page.evaluate("Storage.prototype.setItem = window.demoOriginalSetItem")
+        page.get_by_role("button", name="Increase quantity of Mini racing car set").click()
+        expect(page.locator("#cart-modal-storage-warning")).not_to_be_visible()
+        expect(page.locator("#cart-count")).to_have_text("2")
+        page.keyboard.press("Escape")
+        expect(page.locator("#cart-storage-warning")).not_to_be_visible()
+        page.reload()
+        expect(page.locator("#cart-count")).to_have_text("2")
+        page.locator("#open-cart").click()
+        page.locator("#clear-cart").click()
+        page.keyboard.press("Escape")
+
         assert not errors, errors
         assert not outside, outside
         context.close()
