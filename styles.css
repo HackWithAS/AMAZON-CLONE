@@ -28,6 +28,8 @@ img { display: block; max-width: 100%; }
 .skip-link:focus { position: fixed; top: 8px; left: 8px; z-index: 4; background: #fff; color: var(--ink); padding: 12px; }
 .shell { width: min(100% - 40px, 1320px); margin-inline: auto; }
 .demo-banner { text-align: center; background: #f4d49b; color: #382b18; font-size: .8rem; font-weight: 600; padding: 5px 12px; }
+.storage-warning { background: #fff2ca; color: #603900; padding: 10px 14px; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.cart-content .storage-warning { border: 1px solid #e1bd69; border-radius: 8px; }
 .navbar { background: var(--nav); color: #fff; display: grid; grid-template-columns: auto auto minmax(190px, 1fr) auto; align-items: center; gap: 20px; padding: 14px clamp(16px, 3vw, 48px); }
 .nav-logo { display: flex; flex-direction: column; gap: 2px; align-items: center; color: #fff; text-decoration: none; }
 .nav-logo img { width: 106px; height: 42px; object-fit: contain; }
