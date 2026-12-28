@@ -118,6 +118,34 @@ def run(browser, url):
         expect(page.locator("#subtotal")).to_have_text("$0.00")
         page.reload()
         expect(page.locator("#cart-count")).to_have_text("0")
+
+        # Simulate a late/missing cross-tab event at a foreground boundary.
+        # A same-document storage write deliberately does not send a storage event.
+        page.evaluate("localStorage.setItem('amazon-clone-demo.cart.v1', JSON.stringify({ car: 2 }))")
+        page.locator("#open-cart").click()
+        expect(page.locator("#cart-count")).to_have_text("2")
+        expect(page.locator("#subtotal")).to_have_text("$39.98")
+        page.get_by_role("button", name="Increase quantity of Mini racing car set").click()
+        expect(page.locator("#cart-dialog [role=status]")).to_have_text("Mini racing car set: 3 in cart.")
+        page.locator("#clear-cart").focus()
+        # Reproduce a remote clear notification without waiting on another tab.
+        page.evaluate("""() => {
+            const key = 'amazon-clone-demo.cart.v1';
+            localStorage.setItem(key, '{}');
+            window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }));
+        }""")
+        expect(page.locator("#clear-cart")).to_be_disabled()
+        expect(page.locator("#close-cart")).to_be_focused()
+        page.keyboard.press("Escape")
+        page.evaluate("""() => {
+            localStorage.setItem('amazon-clone-demo.cart.v1', JSON.stringify({ puzzle: 2 }));
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        }""")
+        expect(page.locator("#cart-count")).to_have_text("2")
+        page.locator("#open-cart").click()
+        page.locator("#clear-cart").click()
+        expect(page.locator("#cart-dialog [role=status]")).to_have_text("Cart cleared.")
+        page.keyboard.press("Escape")
         assert not errors, errors
         assert not outside, outside
         context.close()
