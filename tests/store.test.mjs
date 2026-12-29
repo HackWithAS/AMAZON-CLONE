@@ -608,3 +608,86 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
     globalThis.window = previousWindow;
   }
 });
+
+
+test('cart rechecks browser storage access after initial denial or later revocation', async t => {
+  const nodes = new Map();
+  let documentMock;
+  function node() {
+    const listeners = new Map();
+    return {
+      dataset: {}, children: [], open: false,
+      setAttribute() {},
+      contains() { return false; },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      focus() { documentMock.activeElement = this; },
+    };
+  }
+  documentMock = {
+    ...node(), visibilityState: 'visible',
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  let restricted = true, stored = '{"puzzle":1}', writes = 0;
+  const storage = {
+    getItem() { return stored; },
+    setItem(_key, value) { stored = value; writes++; },
+  };
+  const windowMock = {
+    ...node(),
+    get localStorage() {
+      if (restricted) throw Error('localStorage getter unavailable');
+      return storage;
+    },
+  };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = documentMock;
+  globalThis.window = windowMock;
+  const $ = selector => documentMock.querySelector(selector);
+  const add = id => documentMock.dispatch('click', {
+    target: { closest(selector) { return selector === 'button[data-action]' ? { dataset: { action: 'add', id } } : null; } },
+  });
+  try {
+    await t.test('resume can restore existing storage after a restricted initial load', async () => {
+      await import('../src/app.js?storage-access-recovery');
+      assert.equal($('#cart-count').textContent, '0');
+      restricted = false;
+      windowMock.dispatch('pageshow');
+      assert.equal($('#cart-count').textContent, '1');
+      assert.equal(writes, 0, 'restoring the cart needs no write');
+    });
+    await t.test('revocation retains local edits and recovery preserves later remote items', async () => {
+      // Independent app load so a failure in the initial-denial reproduction
+      // does not hide revocation while an accessible handle was cached.
+      nodes.clear();
+      restricted = false;
+      stored = '{"puzzle":1}';
+      writes = 0;
+      await import('../src/app.js?storage-access-revocation');
+      assert.equal($('#cart-count').textContent, '1');
+      restricted = true;
+      add('car');
+      assert.equal($('#cart-count').textContent, '2');
+      assert.equal($('#cart-storage-warning').hidden, false);
+      assert.equal(writes, 0, 'do not use the previously cached storage handle');
+      stored = '{"puzzle":2,"teddy":1}';
+      restricted = false;
+      add('car');
+      assert.equal($('#cart-count').textContent, '5');
+      assert.deepEqual(JSON.parse(stored), { puzzle: 2, teddy: 1, car: 2 });
+      assert.equal(writes, 1);
+      assert.equal($('#cart-storage-warning').hidden, true);
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});

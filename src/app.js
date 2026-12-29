@@ -5,9 +5,12 @@ import { renderProducts, renderCart } from './view.js';
 
 const $ = selector => document.querySelector(selector);
 const filters = { category: 'all', query: '', sort: 'featured', under25: false };
-let storage;
-try { storage = window.localStorage; } catch { /* storage can be restricted */ }
-let cart = loadCart(storage, catalog);
+// Storage access can change while a browser tab is suspended or restricted.
+// Look it up for each operation rather than caching an inaccessible handle.
+function browserStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+let cart = loadCart(browserStorage(), catalog);
 // Keep the exact quantities this tab edited while persistence is unavailable.
 // A later successful write merges those changes with the latest stored cart.
 const pendingChanges = new Map();
@@ -71,7 +74,7 @@ function refreshCart() {
 
 function syncStoredCart() {
   if (pendingClear || pendingChanges.size) return;
-  const latest = readStoredCart(storage, catalog);
+  const latest = readStoredCart(browserStorage(), catalog);
   if (latest === null) return;
   if (cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity)) return;
   cart = latest;
@@ -79,6 +82,7 @@ function syncStoredCart() {
 }
 
 function persistCart() {
+  const storage = browserStorage();
   const latest = readStoredCart(storage, catalog);
   let saved = false;
   // A failed read must never authorize replacing unknown saved items.
@@ -218,6 +222,7 @@ $('#clear-cart').addEventListener('click', () => {
 // Storage events only reach other tabs and may arrive late; use the latest value,
 // not event.newValue, which may already be outdated.
 window.addEventListener('storage', event => {
+  const storage = browserStorage();
   if (storage && event.storageArea === storage && (event.key === STORAGE_KEY || event.key === null)) {
     syncStoredCart();
   }
