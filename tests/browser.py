@@ -68,6 +68,18 @@ def run(browser, url):
         expect(page.locator(".product-card h3").first).to_have_text("Mixing bowl set")
         page.locator("#reset-filters").click()
 
+        # History restoration can set native controls without an input/change event.
+        page.evaluate("""() => {
+            document.querySelector('#search-input').value = 'puzzle';
+            document.querySelector('#search-category').value = 'toys';
+            document.querySelector('#under-25').checked = true;
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        }""")
+        expect(page.locator(".product-card")).to_have_count(1)
+        expect(page.locator(".product-card h3").first).to_have_text("Jigsaw puzzle")
+        expect(page.locator('[data-category="toys"]')).to_have_attribute("aria-pressed", "true")
+        page.locator("#reset-filters").click()
+
         controller_card = page.locator(".product-card").filter(has_text="Wireless game controller")
         expect(controller_card.locator(".product-quantity")).to_have_text("Not in cart")
         controller_add = page.get_by_role("button", name="Add Wireless game controller to cart")

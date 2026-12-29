@@ -1,4 +1,4 @@
-import { catalog } from './catalog.js';
+import { catalog, categories } from './catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, setQuantity, summarizeCart } from './store.js';
 import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from './storage.js';
 import { renderProducts, renderCart, updateProductQuantities } from './view.js';
@@ -34,6 +34,25 @@ function refreshCatalog() {
   for (const tab of document.querySelectorAll('[data-category]')) {
     tab.setAttribute('aria-pressed', String(tab.dataset.category === filters.category));
   }
+}
+
+// Browsers can restore native form controls without dispatching input/change.
+function readCatalogControls() {
+  const selectedCategory = category.value;
+  const selectedSort = sort.value;
+  return {
+    category: categories.some(item => item.id === selectedCategory) ? selectedCategory : 'all',
+    query: typeof search.value === 'string' ? search.value : '',
+    sort: ['price-low', 'price-high', 'rating', 'name'].includes(selectedSort) ? selectedSort : 'featured',
+    under25: under25.checked === true,
+  };
+}
+
+function syncCatalogControls() {
+  const restored = readCatalogControls();
+  if (Object.keys(restored).every(key => restored[key] === filters[key])) return;
+  Object.assign(filters, restored);
+  refreshCatalog();
 }
 
 function selectCategory(id) {
@@ -230,11 +249,16 @@ window.addEventListener('storage', event => {
 });
 
 // Mobile browsers can freeze/background a page or restore it from history.
-// Refresh the visible cart even if a queued storage event was never delivered.
-window.addEventListener('pageshow', syncStoredCart);
+// Refresh the cart and restored controls even if no input or storage event arrived.
+function resumeStorefront() {
+  syncStoredCart();
+  syncCatalogControls();
+}
+window.addEventListener('pageshow', resumeStorefront);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') syncStoredCart();
+  if (document.visibilityState === 'visible') resumeStorefront();
 });
 
+Object.assign(filters, readCatalogControls());
 refreshCatalog();
 refreshCart();

@@ -773,3 +773,78 @@ test('product cards give visible, current cart feedback without moving keyboard 
     globalThis.window = previousWindow;
   }
 });
+
+test('restored native filter controls stay synchronized with the storefront on resume', async t => {
+  const nodes = new Map();
+  let mockDocument;
+  function node() {
+    const listeners = new Map();
+    const attributes = new Map();
+    return {
+      value: '', checked: false, dataset: {}, children: [], attributes,
+      setAttribute(name, value) { attributes.set(name, value); },
+      contains() { return false; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      focus() { mockDocument.activeElement = this; },
+    };
+  }
+  const categoryButtons = categories.map(({ id }) => Object.assign(node(), { dataset: { category: id } }));
+  mockDocument = {
+    ...node(),
+    visibilityState: 'visible',
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll(selector) { return selector === '[data-category]' ? categoryButtons : []; },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  const mockWindow = { ...node(), localStorage: { getItem: () => null, setItem() {} } };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = mockWindow;
+  const $ = id => mockDocument.querySelector(id);
+  const restored = ({ query='', category='all', sort='featured', under25=false }) => {
+    $('#search-input').value = query;
+    $('#search-category').value = category;
+    $('#sort').value = sort;
+    $('#under-25').checked = under25;
+  };
+  restored({ category: 'kitchen', sort: 'price-low', under25: true });
+  try {
+    await import('../src/app.js?restored-catalog-controls');
+    await t.test('startup reads restored controls instead of overwriting the view with defaults', () => {
+      assert.equal($('#result-count').textContent, '2 items');
+      assert.equal(categoryButtons.find(button => button.dataset.category === 'kitchen').attributes.get('aria-pressed'), 'true');
+      const firstCard = $('#product-grid').children[0].children[0];
+      assert.equal(firstCard.children[1].children[0].textContent, 'Mixing bowl set');
+    });
+    await t.test('pageshow reconciles restored controls without moving current focus', () => {
+      const search = $('#search-input');
+      search.focus();
+      restored({ category: 'toys', query: 'puzzle' });
+      mockWindow.dispatch('pageshow', { persisted: true });
+      assert.equal($('#result-count').textContent, '1 item');
+      assert.equal(categoryButtons.find(button => button.dataset.category === 'toys').attributes.get('aria-pressed'), 'true');
+      assert.equal(mockDocument.activeElement, search);
+    });
+    await t.test('returning to the visible tab also updates empty-results state', () => {
+      restored({ query: 'nonexistent product' });
+      mockDocument.dispatch('visibilitychange');
+      assert.equal($('#result-count').textContent, '0 items');
+      assert.equal($('#empty-results').hidden, false);
+    });
+    await t.test('an unchanged resume retains the same catalog nodes', () => {
+      const fragment = $('#product-grid').children[0];
+      mockWindow.dispatch('pageshow', { persisted: true });
+      assert.equal($('#product-grid').children[0], fragment);
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});
