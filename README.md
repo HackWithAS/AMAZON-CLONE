@@ -4,20 +4,20 @@ A small, independent storefront demo made for practicing HTML, CSS and JavaScrip
 
 ## Run locally
 
-Use a static server because JavaScript modules cannot reliably load through the `file://` protocol.
+Use Python 3 and a static server because JavaScript modules cannot reliably load through the `file://` protocol. From the repository root:
 
 ```sh
-npm run serve
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open <http://localhost:8000>. No third-party JavaScript, API keys, installation or account are required. Node.js 20+ is needed only for unit tests.
+Open <http://localhost:8000>. `npm run serve` is a convenience alias for Python's server (requires npm in addition to Python). No JavaScript dependencies, API keys or account are required. Node.js 20+ is needed for the unit tests.
 
 ## Try it
 
 - Search the fictional sample catalog and filter by category or price.
 - Sort by price, sample rating or item name.
 - Add items to the cart, adjust quantities, remove items and view the subtotal.
-- Reload the page to check cart persistence. The demo stores quantities in browser local storage; if storage is unavailable, the session continues with an in-memory cart.
+- Reload the page or open the same demo origin in a second tab. The cart only stores product IDs and quantities in browser local storage; valid remote-tab changes are reflected, including a cleared cart. The app warns if a storage write fails and preserves the unsaved in-memory cart for that session. Closing the tab may lose changes that did not save.
 - Try keyboard navigation and a narrow viewport.
 
 The cart never processes an order. There is no login, payment form, customer account, server database, real product pricing or tracking. Product names and ratings are fictional samples.
@@ -34,6 +34,16 @@ The cart never processes an order. There is no login, payment form, customer acc
 
 ## Checks
 
-Run `npm test` for the dependency-free Node tests. For the optional browser test, install Python Playwright and its Chromium build, then run `python3 tests/browser.py`. If using a system Chromium or compatible headless shell, set the `CHROME` environment variable.
+Run `npm test` for the dependency-free [Node tests](tests/store.test.mjs). These exercise filtering, integer-currency totals, local-storage validation, cross-tab cart updates, stale cart controls and keyboard/dialog behavior with synthetic fixtures.
+
+For the optional [browser test](tests/browser.py), install Python Playwright and Chromium:
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/browser.py
+```
+
+The test starts its own temporary loopback HTTP server and checks the actual storefront at 320, 390, 768 and 1440 pixels. Set `CHROME` to an installed Chromium executable instead if available. Browser checks are not equivalent to real phone touch testing.
 
 Original repository images are for educational reference. Do not present this demonstration as an official service, collect personal information, or substitute sample ratings for real commercial information.
