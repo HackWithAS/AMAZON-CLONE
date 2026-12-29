@@ -92,10 +92,16 @@ function refreshCart() {
   return summary;
 }
 
-function syncStoredCart() {
-  if (pendingClear || pendingChanges.size) return;
+function syncStoredCart(mergePending = false) {
+  if (pendingClear || (pendingChanges.size && !mergePending)) return;
   const latest = readStoredCart(browserStorage(), catalog);
   if (latest === null) return;
+  // Before a deliberate edit, calculate from the latest untouched quantities
+  // while retaining the quantities/removals this tab could not save yet.
+  // Passive tab-resume/storage events still preserve the local session view.
+  if (mergePending) {
+    for (const [id, quantity] of pendingChanges) setQuantity(latest, id, quantity);
+  }
   if (cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity)) return;
   cart = latest;
   refreshCart();
@@ -168,7 +174,7 @@ document.addEventListener('click', event => {
   if (!control) return;
   const { action, id } = control.dataset;
   // Re-read before applying an action so a delayed storage event cannot lose changes.
-  syncStoredCart();
+  syncStoredCart(true);
   const quantity = cart.get(id) ?? 0;
   // A click can originate from a cart row another tab has already removed.
   // Its quantity controls edit an existing line, not add a new product.

@@ -171,7 +171,7 @@ test('storefront reflects other tabs, applies actions to the latest cart, and ke
     storageEvent();
     assert.equal(count(), '2', 'unsaved changes must remain in the session');
     action('increase', 'car');
-    assert.equal(count(), '3');
+    assert.equal(count(), '4', 'a deliberate edit refreshes the remote untouched puzzle while retaining the pending car edit');
 
     failWrite = false;
     action('increase', 'car');
@@ -567,6 +567,44 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       assert.deepEqual(JSON.parse(stored), { puzzle: 4, teddy: 2, controller: 1 });
       assert.equal(count(), '7');
       close();
+    });
+    await t.test('first recovery edit uses the latest untouched product quantity', () => {
+      close();
+      stored = '{"car":1,"puzzle":1}';
+      notifyStorage();
+      failWrite = true;
+      action('increase', 'car');
+      assert.equal(count(), '3');
+      stored = '{"car":4,"puzzle":7,"teddy":2}';
+      notifyStorage();
+      // Passive updates do not erase an unsaved local edit.
+      assert.equal(count(), '3');
+      failWrite = false;
+      action('add', 'puzzle');
+      assert.deepEqual(JSON.parse(stored), { car: 2, puzzle: 8, teddy: 2 });
+      assert.equal(count(), '12');
+      assert.equal($('#cart-storage-warning').hidden, true);
+    });
+    await t.test('pending unrelated edit does not revive a remotely removed cart row', () => {
+      close();
+      stored = '{"car":1,"puzzle":1}';
+      notifyStorage();
+      open();
+      failWrite = true;
+      action('increase', 'puzzle');
+      stored = '{"puzzle":4,"teddy":2}';
+      failWrite = false;
+      const before = writes;
+      action('increase', 'car');
+      assert.equal(writes, before);
+      assert.deepEqual(JSON.parse(stored), { puzzle: 4, teddy: 2 });
+      assert.equal(count(), '4');
+      assert.match($('#cart-announcement').textContent, /no longer in the cart/);
+      assert.equal($('#cart-modal-storage-warning').hidden, false);
+      close();
+      action('add', 'controller');
+      assert.deepEqual(JSON.parse(stored), { puzzle: 2, teddy: 2, controller: 1 });
+      assert.equal($('#cart-storage-warning').hidden, true);
     });
     await t.test('a failed explicit clear remains a whole-cart clear on recovery', () => {
       close();
