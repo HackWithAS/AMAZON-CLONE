@@ -16,7 +16,20 @@ function button(text, className, action, id, label) {
   return node;
 }
 
-export function renderProducts(container, products) {
+function productQuantityText(quantity) {
+  if (quantity >= MAX_QUANTITY) return `${quantity} in cart · Limit reached`;
+  return quantity ? `${quantity} in cart` : 'Not in cart';
+}
+
+// Keep cards and their focused add buttons mounted when the cart changes.
+export function updateProductQuantities(cart) {
+  for (const status of document.querySelectorAll('[data-product-quantity]')) {
+    const id = status.dataset.productQuantity;
+    status.textContent = productQuantityText(cart.get(id) ?? 0);
+  }
+}
+
+export function renderProducts(container, products, cart = new Map()) {
   const fragment = document.createDocumentFragment();
   for (const product of products) {
     const card = element('article', 'product-card');
@@ -27,7 +40,12 @@ export function renderProducts(container, products) {
     const details = element('p', 'product-detail', product.detail);
     const rating = element('p', 'rating', `★ ${product.rating.toFixed(1)} / 5 · Sample rating`);
     const price = element('strong', 'price', money(product.price));
-    body.append(title, details, rating, price, button('Add to cart', 'primary-button', 'add', product.id, `Add ${product.name} to cart`));
+    const add = button('Add to cart', 'primary-button', 'add', product.id, `Add ${product.name} to cart`);
+    const status = element('p', 'product-quantity', productQuantityText(cart.get(product.id) ?? 0));
+    status.id = `cart-quantity-${product.id}`;
+    status.dataset.productQuantity = product.id;
+    add.setAttribute('aria-describedby', status.id);
+    body.append(title, details, rating, price, add, status);
     card.append(art, body);
     fragment.append(card);
   }

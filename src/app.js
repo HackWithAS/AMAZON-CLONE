@@ -1,7 +1,7 @@
 import { catalog } from './catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, setQuantity, summarizeCart } from './store.js';
 import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from './storage.js';
-import { renderProducts, renderCart } from './view.js';
+import { renderProducts, renderCart, updateProductQuantities } from './view.js';
 
 const $ = selector => document.querySelector(selector);
 const filters = { category: 'all', query: '', sort: 'featured', under25: false };
@@ -28,7 +28,7 @@ const announce = message => {
 
 function refreshCatalog() {
   const products = filterCatalog(catalog, filters);
-  renderProducts($('#product-grid'), products);
+  renderProducts($('#product-grid'), products, cart);
   $('#result-count').textContent = `${products.length} ${products.length === 1 ? 'item' : 'items'}`;
   $('#empty-results').hidden = products.length !== 0;
   for (const tab of document.querySelectorAll('[data-category]')) {
@@ -61,6 +61,7 @@ function refreshCart() {
   $('#cart-count').textContent = String(summary.count);
   cartButton.setAttribute('aria-label', `Open cart, ${summary.count} items`);
   renderCart($('#cart-items'), summary);
+  updateProductQuantities(cart);
   $('#cart-empty').hidden = summary.count > 0;
   $('#subtotal').textContent = money(summary.subtotal);
   const clearButton = $('#clear-cart');

@@ -68,8 +68,15 @@ def run(browser, url):
         expect(page.locator(".product-card h3").first).to_have_text("Mixing bowl set")
         page.locator("#reset-filters").click()
 
-        page.get_by_role("button", name="Add Wireless game controller to cart").click()
-        page.get_by_role("button", name="Add Wireless game controller to cart").click()
+        controller_card = page.locator(".product-card").filter(has_text="Wireless game controller")
+        expect(controller_card.locator(".product-quantity")).to_have_text("Not in cart")
+        controller_add = page.get_by_role("button", name="Add Wireless game controller to cart")
+        controller_add.focus()
+        page.keyboard.press("Enter")
+        expect(controller_card.locator(".product-quantity")).to_have_text("1 in cart")
+        expect(controller_add).to_be_focused()
+        controller_add.click()
+        expect(controller_card.locator(".product-quantity")).to_have_text("2 in cart")
         page.get_by_role("button", name="Add Jigsaw puzzle to cart").click()
         expect(page.locator("#cart-count")).to_have_text("3")
         page.locator("#open-cart").click()
@@ -118,6 +125,7 @@ def run(browser, url):
         expect(page.locator("#subtotal")).to_have_text("$0.00")
         page.reload()
         expect(page.locator("#cart-count")).to_have_text("0")
+        expect(controller_card.locator(".product-quantity")).to_have_text("Not in cart")
 
         # Simulate a late/missing cross-tab event at a foreground boundary.
         # A same-document storage write deliberately does not send a storage event.

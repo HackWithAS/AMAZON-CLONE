@@ -87,6 +87,7 @@ img { display: block; max-width: 100%; }
 .rating { font-size: .78rem; font-weight: 650; color: #875012; }
 .price { font-size: 1.45rem; }
 .product-body .primary-button { margin-top: auto; width: 100%; }
+.product-quantity { color: var(--muted); font-size: .82rem; text-align: center; overflow-wrap: anywhere; }
 .empty-state { text-align: center; background: #fff; color: var(--muted); padding: 28px 12px; border-radius: var(--radius); }
 .empty-state h3 { color: var(--ink); margin-bottom: 5px; }
 .empty-state .primary-button { margin-top: 12px; }

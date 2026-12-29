@@ -691,3 +691,85 @@ test('cart rechecks browser storage access after initial denial or later revocat
     globalThis.window = previousWindow;
   }
 });
+
+test('product cards give visible, current cart feedback without moving keyboard focus', async t => {
+  const nodes = new Map();
+  let mockDocument;
+  function node() {
+    const listeners = new Map();
+    const attributes = new Map();
+    return {
+      value: '', dataset: {}, children: [], attributes,
+      setAttribute(name, value) { attributes.set(name, value); },
+      contains() { return false; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      dispatch(type, event = {}) { listeners.get(type)?.(event); },
+      focus() { mockDocument.activeElement = this; },
+    };
+  }
+  const walk = root => [root, ...root.children.flatMap(walk)];
+  mockDocument = {
+    ...node(),
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+    querySelectorAll(selector) {
+      return selector === '[data-product-quantity]'
+        ? walk(this.querySelector('#product-grid')).filter(child => child.dataset.productQuantity)
+        : [];
+    },
+    createElement: node,
+    createDocumentFragment: node,
+  };
+  let stored = '{"car":1}';
+  const storage = { getItem: () => stored, setItem(_key, value) { stored = value; } };
+  const mockWindow = { ...node(), localStorage: storage };
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = mockDocument;
+  globalThis.window = mockWindow;
+  const $ = id => mockDocument.querySelector(id);
+  const status = id => mockDocument.querySelectorAll('[data-product-quantity]').find(n => n.dataset.productQuantity === id);
+  const addButton = id => walk($('#product-grid')).find(n => n.dataset.action === 'add' && n.dataset.id === id);
+  const action = (action, id) => mockDocument.dispatch('click', {
+    target: { closest(selector) { return selector === 'button[data-action]' ? { dataset: { action, id } } : null; } },
+  });
+  try {
+    await import('../src/app.js?product-cart-feedback');
+    await t.test('restored items and absent items are visible and describe their add buttons', () => {
+      assert.equal(status('car')?.textContent, '1 in cart');
+      assert.equal(status('puzzle')?.textContent, 'Not in cart');
+      assert.equal(addButton('car').attributes.get('aria-describedby'), status('car').id);
+    });
+    await t.test('an add updates the same card and focused button', () => {
+      const button = addButton('car'), before = status('car');
+      button.focus();
+      action('add', 'car');
+      assert.equal(status('car')?.textContent, '2 in cart');
+      assert.equal(status('car'), before);
+      assert.equal(addButton('car'), button);
+      assert.equal(mockDocument.activeElement, button);
+    });
+    await t.test('storage updates and filtered cards reflect the current limit', () => {
+      stored = '{"car":99,"puzzle":3}';
+      mockWindow.dispatch('storage', { key: STORAGE_KEY, storageArea: storage });
+      assert.equal(status('car')?.textContent, '99 in cart · Limit reached');
+      action('add', 'car');
+      assert.equal(JSON.parse(stored).car, MAX_QUANTITY);
+      $('#search-input').value = 'puzzle';
+      $('#search-input').dispatch('input');
+      assert.equal(status('car'), undefined);
+      assert.equal(status('puzzle')?.textContent, '3 in cart');
+    });
+    await t.test('clear updates the visible product immediately', () => {
+      $('#clear-cart').dispatch('click');
+      assert.equal(status('puzzle')?.textContent, 'Not in cart');
+      assert.equal($('#cart-count').textContent, '0');
+    });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});
