@@ -175,8 +175,8 @@ test('storefront reflects other tabs, applies actions to the latest cart, and ke
 
     failWrite = false;
     action('increase', 'car');
-    assert.deepEqual(JSON.parse(stored), { car: 4 });
-    assert.equal(count(), '4');
+    assert.deepEqual(JSON.parse(stored), { puzzle: 1, car: 4 }, 'recover touched quantity without discarding another tab’s untouched item');
+    assert.equal(count(), '5');
     stored = null;
     storageEvent(null);
     assert.equal(count(), '0');
@@ -415,9 +415,9 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
     createElement: node,
     createDocumentFragment: node,
   };
-  let stored = '{"car":1}', failWrite = false, writes = 0;
+  let stored = '{"car":1}', failWrite = false, failRead = false, writes = 0;
   const storage = {
-    getItem() { return stored; },
+    getItem() { if (failRead) throw Error('read failed'); return stored; },
     setItem(_key, value) {
       if (failWrite) throw Error('write failed');
       writes++;
@@ -529,6 +529,63 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       assert.equal($('#cart-modal-storage-warning').hidden, true);
       $('#clear-cart').dispatch('click');
       close();
+    });
+    await t.test('failed reads do not allow an unsafe whole-cart write', () => {
+      close();
+      stored = '{"car":1}';
+      notifyStorage();
+      stored = '{"car":1,"puzzle":4}'; // remote write not yet observed
+      failRead = true;
+      try {
+        const before = writes;
+        action('add', 'teddy');
+        assert.equal(writes, before);
+        assert.deepEqual(JSON.parse(stored), { car: 1, puzzle: 4 });
+        assert.equal(count(), '2', 'new item remains visible in this tab');
+        assert.equal($('#cart-storage-warning').hidden, false);
+      } finally {
+        failRead = false;
+      }
+      action('add', 'teddy');
+      assert.deepEqual(JSON.parse(stored), { car: 1, puzzle: 4, teddy: 2 });
+      assert.equal(count(), '7');
+      assert.equal($('#cart-storage-warning').hidden, true);
+    });
+    await t.test('failed removal is remembered without discarding untouched remote changes', () => {
+      close();
+      stored = '{"car":1,"puzzle":1}';
+      notifyStorage();
+      open();
+      failWrite = true;
+      action('remove', 'car');
+      assert.equal(count(), '1');
+      stored = '{"car":3,"puzzle":4,"teddy":2}';
+      notifyStorage();
+      assert.equal(count(), '1');
+      failWrite = false;
+      action('add', 'controller');
+      assert.deepEqual(JSON.parse(stored), { puzzle: 4, teddy: 2, controller: 1 });
+      assert.equal(count(), '7');
+      close();
+    });
+    await t.test('a failed explicit clear remains a whole-cart clear on recovery', () => {
+      close();
+      stored = '{"car":2,"puzzle":1}';
+      notifyStorage();
+      open();
+      failWrite = true;
+      $('#clear-cart').dispatch('click');
+      assert.equal(count(), '0');
+      assert.equal($('#cart-modal-storage-warning').hidden, false);
+      stored = '{"car":4,"puzzle":3}';
+      notifyStorage();
+      assert.equal(count(), '0');
+      close();
+      failWrite = false;
+      action('add', 'teddy');
+      assert.deepEqual(JSON.parse(stored), { teddy: 1 });
+      assert.equal(count(), '1');
+      assert.equal($('#cart-storage-warning').hidden, true);
     });
     await t.test('session resume and dialog opening preserve unsaved changes', () => {
       close();

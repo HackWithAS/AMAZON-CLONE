@@ -8,8 +8,10 @@ const filters = { category: 'all', query: '', sort: 'featured', under25: false }
 let storage;
 try { storage = window.localStorage; } catch { /* storage can be restricted */ }
 let cart = loadCart(storage, catalog);
-// Once a write fails, preserve this tab's unsaved changes instead of replacing them.
-let hasUnsavedChanges = false;
+// Keep the exact quantities this tab edited while persistence is unavailable.
+// A later successful write merges those changes with the latest stored cart.
+const pendingChanges = new Map();
+let pendingClear = false;
 const search = $('#search-input');
 const category = $('#search-category');
 const sort = $('#sort');
@@ -68,7 +70,7 @@ function refreshCart() {
 }
 
 function syncStoredCart() {
-  if (hasUnsavedChanges) return;
+  if (pendingClear || pendingChanges.size) return;
   const latest = readStoredCart(storage, catalog);
   if (latest === null) return;
   if (cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity)) return;
@@ -77,8 +79,19 @@ function syncStoredCart() {
 }
 
 function persistCart() {
-  const saved = saveCart(storage, cart);
-  hasUnsavedChanges = !saved;
+  const latest = readStoredCart(storage, catalog);
+  let saved = false;
+  // A failed read must never authorize replacing unknown saved items.
+  if (latest !== null) {
+    const merged = pendingClear ? new Map() : latest;
+    for (const [id, quantity] of pendingChanges) setQuantity(merged, id, quantity);
+    saved = saveCart(storage, merged);
+    if (saved) {
+      cart = merged;
+      pendingChanges.clear();
+      pendingClear = false;
+    }
+  }
   // The live region is only spoken; also keep the unsaved state visible.
   $('#cart-storage-warning').hidden = saved;
   $('#cart-modal-storage-warning').hidden = saved;
@@ -93,6 +106,7 @@ function changeQuantity(id, quantity) {
     return;
   }
   if (!setQuantity(cart, id, quantity)) return;
+  pendingChanges.set(id, cart.get(id) ?? 0);
   const saved = persistCart();
   refreshCart();
   announce(`${product.name}: ${cart.get(id) ?? 0} in cart.${saved ? '' : ' Cart storage is unavailable; changes last for this session.'}`);
@@ -193,6 +207,8 @@ cartDialog.addEventListener('click', event => {
 });
 $('#clear-cart').addEventListener('click', () => {
   cart.clear();
+  pendingChanges.clear();
+  pendingClear = true;
   const saved = persistCart();
   refreshCart();
   announce(saved ? 'Cart cleared.' : 'Cart cleared for this session; storage is unavailable.');
