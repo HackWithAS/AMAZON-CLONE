@@ -44,6 +44,6 @@ python3 -m playwright install chromium
 python3 tests/browser.py
 ```
 
-The test starts its own temporary loopback HTTP server and checks the actual storefront at 320, 390, 768 and 1440 pixels. Set `CHROME` to an installed Chromium executable instead if available. Browser checks are not equivalent to real phone touch testing.
+The test starts its own temporary loopback HTTP server and checks the actual storefront at 320, 390, 768 and 1440 pixels. It also sends browser touch gestures in 320×568, 390×780 and 640×360 viewports to check cart scrolling, touch actions and reload persistence. Set `CHROME` to an installed Chromium executable instead if available. These emulated touch checks are not a physical phone test.
 
 Original repository images are for educational reference. Do not present this demonstration as an official service, collect personal information, or substitute sample ratings for real commercial information.

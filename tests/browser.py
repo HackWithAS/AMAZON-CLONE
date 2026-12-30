@@ -198,7 +198,7 @@ def run(browser, url):
         expect(page.locator("#cart-count")).to_have_text("1")
         page.locator("#open-cart").click()
         expect(page.locator("#cart-modal-storage-warning")).to_be_visible()
-        page.evaluate("Storage.prototype.setItem = window.demoOriginalSetItem")
+        page.evaluate("() => { Storage.prototype.setItem = window.demoOriginalSetItem; }")
         page.get_by_role("button", name="Increase quantity of Mini racing car set").click()
         expect(page.locator("#cart-modal-storage-warning")).not_to_be_visible()
         expect(page.locator("#cart-count")).to_have_text("2")
@@ -216,6 +216,89 @@ def run(browser, url):
         print(f"PASS: {width}px responsive width, search/filter/sort, add/remove/clear, totals, reload, keyboard dialog, no third-party requests")
 
 
+def run_touch(browser, url):
+    """Exercise genuine Chromium touch gestures with a short and long cart."""
+    for width, height in ((320, 568), (390, 780), (640, 360)):
+        context = browser.new_context(viewport={"width": width, "height": height},
+                                      is_mobile=True, has_touch=True, device_scale_factor=1)
+        try:
+            page = context.new_page()
+            page.route("**/*", lambda route: route.continue_()
+                       if route.request.url.startswith(url) else route.abort())
+            errors = []
+            outside = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("request", lambda request: outside.append(request.url)
+                    if not request.url.startswith(url) else None)
+            page.goto(url)
+            expect(page.locator(".product-card")).to_have_count(12)
+            page.get_by_role("button", name="Add Wireless game controller to cart").tap()
+            page.locator("#open-cart").tap()
+            expect(page.locator("#close-cart")).to_be_focused()
+            dialog = page.locator("#cart-dialog")
+            client = context.new_cdp_session(page)
+
+            def swipe():
+                # A real browser touch sequence, not programmatic scrollTop.
+                x, start, end = width // 2, height - 35, 75
+                client.send("Input.dispatchTouchEvent",
+                            {"type": "touchStart", "touchPoints": [{"x": x, "y": start}]})
+                for step in range(1, 13):
+                    client.send("Input.dispatchTouchEvent",
+                                {"type": "touchMove", "touchPoints":
+                                 [{"x": x, "y": start + (end - start) * step / 12}]})
+                    page.wait_for_timeout(15)
+                client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                page.wait_for_timeout(450)
+
+            baseline_y = page.evaluate("scrollY")
+            assert dialog.evaluate("(node) => node.scrollHeight === node.clientHeight")
+            swipe()
+            assert page.evaluate("scrollY") == baseline_y, "short modal leaked a touch gesture"
+            assert dialog.evaluate("(node) => node.scrollTop") == 0
+            expect(dialog).to_be_visible()
+
+            # Touch targets remain actionable, and changes persist after reload.
+            page.get_by_role("button", name="Increase quantity of Wireless game controller").tap()
+            expect(page.locator("#cart-count")).to_have_text("2")
+            page.locator("#close-cart").tap()
+            expect(dialog).not_to_be_visible()
+            page.reload()
+            expect(page.locator("#cart-count")).to_have_text("2")
+
+            # A long cart still scrolls internally. At its end, a swipe must
+            # not chain to the background page.
+            page.evaluate("""() => {
+                const ids = [...document.querySelectorAll('[data-action="add"]')].map(b => b.dataset.id);
+                localStorage.setItem('amazon-clone-demo.cart.v1',
+                                     JSON.stringify(Object.fromEntries(ids.map(id => [id, 1]))));
+            }""")
+            page.locator("#open-cart").tap()
+            expect(page.locator(".cart-item")).to_have_count(12)
+            baseline_y = page.evaluate("scrollY")
+            assert dialog.evaluate("(node) => node.scrollHeight > node.clientHeight")
+            swipe()
+            assert dialog.evaluate("(node) => node.scrollTop") > 0, "long modal cannot scroll"
+            assert page.evaluate("scrollY") == baseline_y
+            dialog.evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
+            swipe()
+            assert page.evaluate("scrollY") == baseline_y, "modal edge leaked a touch gesture"
+            assert dialog.evaluate("(node) => node.scrollWidth <= node.clientWidth")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+            page.keyboard.press("Escape")
+            expect(dialog).not_to_be_visible()
+            expect(page.locator("#open-cart")).to_be_focused()
+            assert page.evaluate("getComputedStyle(document.documentElement).overflowY") != "hidden"
+            swipe()
+            assert page.evaluate("scrollY") > baseline_y, "closing modal did not restore page scrolling"
+            assert not errors, errors
+            assert not outside, outside
+            print(f"PASS: {width}x{height} real touch, modal scroll isolation, cart persistence, close focus")
+        finally:
+            context.close()
+
+
 if __name__ == "__main__":
     with local_server() as url, sync_playwright() as playwright:
         options = {"headless": True}
@@ -224,5 +307,6 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(**options)
         try:
             run(browser, url)
+            run_touch(browser, url)
         finally:
             browser.close()
