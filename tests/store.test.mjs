@@ -26,6 +26,14 @@ test('search matches words regardless of case, including product details', () =>
   assert.equal(filterCatalog(catalog, { query: 'does not exist' }).length, 0);
 });
 
+test('search tolerates full-width keyboard letters and typographic dashes', () => {
+  assert.deepEqual(filterCatalog(catalog, { query: 'ＴＷＯ‑ＳＬＩＣＥ toaster' }).map(p => p.id), ['toaster']);
+  assert.deepEqual(filterCatalog(catalog, { query: 'push–along' }).map(p => p.id), ['car']);
+  assert.deepEqual(filterCatalog(catalog, { query: 'ＧＡＭＩＮＧ', category: 'gaming', under25: true }).map(p => p.id), ['mouse']);
+  assert.equal(filterCatalog(catalog, { query: '—' }).length, 0);
+  assert.deepEqual(filterCatalog([{...catalog[0], name:'Micro‑USB cable'}], { query:'micro-usb' }).map(p=>p.id), ['controller']);
+});
+
 test('filters combine categories and under-$25 threshold', () => {
   assert.deepEqual(filterCatalog(catalog, { category: 'kitchen', under25: true }).map(p => p.id), ['kettle', 'mixing-bowl']);
 });

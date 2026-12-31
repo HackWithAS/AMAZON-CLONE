@@ -14,7 +14,7 @@ Open <http://localhost:8000>. `npm run serve` is a convenience alias for Python'
 
 ## Try it
 
-- Search the fictional sample catalog and filter by category or price.
+- Search the fictional sample catalog and filter by category or price. Full-width keyboard text and typographic hyphens match their common equivalents without changing the display names.
 - Sort by price, sample rating or item name.
 - Add items to the cart, adjust quantities, remove items and view the subtotal.
 - Reload the page or open the same demo origin in a second tab. The cart only stores product IDs and quantities in browser local storage; valid remote-tab changes are reflected, including a cleared cart. If a storage read or write fails during a cart edit, the app warns and retains the unsaved in-memory cart. Before the next deliberate cart edit, it uses the latest saved quantities for untouched products while preserving pending local edits/removals. A successful write keeps other products added in another tab. An explicit Clear cart still clears the entire saved cart; locally edited quantities win for those same products. This is not an atomic multi-tab transaction. Closing the tab may lose changes that did not save.

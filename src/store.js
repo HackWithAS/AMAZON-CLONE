@@ -6,10 +6,15 @@ export function money(cents) {
   return currency.format(cents / 100);
 }
 
+// Normalize keyboard-width variants and common typographic hyphens on both
+// sides, without changing displayed product names or stripping script marks.
+const searchableText = value => value.normalize('NFKC').toLowerCase().replace(/\p{Pd}/gu, ' ');
+
 export function filterCatalog(products, { query = '', category = 'all', sort = 'featured', under25 = false } = {}) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchableText(query).trim().split(/\s+/).filter(Boolean);
+  if (query.trim() && !terms.length) return [];
   const results = products.filter(product => {
-    const searchable = [product.name, product.category, product.detail].join(' ').toLowerCase();
+    const searchable = searchableText([product.name, product.category, product.detail].join(' '));
     return (category === 'all' || product.category === category)
       && (!under25 || product.price < 2500)
       && terms.every(term => searchable.includes(term));
