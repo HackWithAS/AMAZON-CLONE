@@ -1,6 +1,6 @@
 import { catalog, categories } from './catalog.js';
 import { filterCatalog, MAX_QUANTITY, money, setQuantity, summarizeCart } from './store.js';
-import { loadCart, readStoredCart, saveCart, STORAGE_KEY } from './storage.js';
+import { readStoredCart, saveCart, STORAGE_KEY } from './storage.js';
 import { renderProducts, renderCart, updateProductQuantities } from './view.js';
 
 const $ = selector => document.querySelector(selector);
@@ -10,7 +10,8 @@ const filters = { category: 'all', query: '', sort: 'featured', under25: false }
 function browserStorage() {
   try { return window.localStorage; } catch { return null; }
 }
-let cart = loadCart(browserStorage(), catalog);
+const initialCart = readStoredCart(browserStorage(), catalog);
+let cart = initialCart ?? new Map();
 // Keep the exact quantities this tab edited while persistence is unavailable.
 // A later successful write merges those changes with the latest stored cart.
 const pendingChanges = new Map();
@@ -21,6 +22,20 @@ const sort = $('#sort');
 const under25 = $('#under-25');
 const cartDialog = $('#cart-dialog');
 const cartButton = $('#open-cart');
+// A denied read is not proof that the saved cart is empty. Distinguish an
+// uncertain read from pending edits that have not been persisted yet.
+function showStorageWarning(mode = '') {
+  const message = mode === 'pending'
+    ? 'Cart not saved. Changes are only in this tab until browser storage works again.'
+    : 'Saved cart is unavailable. Items shown may be incomplete or out of date.';
+  for (const id of ['#cart-storage-warning', '#cart-modal-storage-warning']) {
+    const warning = $(id);
+    if (mode) warning.textContent = message;
+    warning.hidden = !mode;
+  }
+}
+showStorageWarning(initialCart === null ? 'unavailable' : '');
+
 // The modal makes the rest of the page inert, including its live region.
 const announce = message => {
   $(cartDialog.open ? '#cart-announcement' : '#announcement').textContent = message;
@@ -95,7 +110,13 @@ function refreshCart() {
 function syncStoredCart(mergePending = false) {
   if (pendingClear || (pendingChanges.size && !mergePending)) return;
   const latest = readStoredCart(browserStorage(), catalog);
-  if (latest === null) return;
+  if (latest === null) {
+    showStorageWarning(pendingChanges.size ? 'pending' : 'unavailable');
+    return;
+  }
+  // A successful read restores certainty even if quantities did not change.
+  // It does not save pending edits or justify hiding that separate warning.
+  showStorageWarning(pendingChanges.size ? 'pending' : '');
   // Before a deliberate edit, calculate from the latest untouched quantities
   // while retaining the quantities/removals this tab could not save yet.
   // Passive tab-resume/storage events still preserve the local session view.
@@ -123,8 +144,7 @@ function persistCart() {
     }
   }
   // The live region is only spoken; also keep the unsaved state visible.
-  $('#cart-storage-warning').hidden = saved;
-  $('#cart-modal-storage-warning').hidden = saved;
+  showStorageWarning(saved ? '' : 'pending');
   return saved;
 }
 

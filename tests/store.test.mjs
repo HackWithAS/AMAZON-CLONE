@@ -675,7 +675,11 @@ test('cart rechecks browser storage access after initial denial or later revocat
   documentMock = {
     ...node(), visibilityState: 'visible',
     querySelector(id) {
-      if (!nodes.has(id)) nodes.set(id, node());
+      if (!nodes.has(id)) {
+        const element = node();
+        if (id.endsWith('storage-warning')) element.hidden = true;
+        nodes.set(id, element);
+      }
       return nodes.get(id);
     },
     querySelectorAll() { return []; },
@@ -705,10 +709,37 @@ test('cart rechecks browser storage access after initial denial or later revocat
     await t.test('resume can restore existing storage after a restricted initial load', async () => {
       await import('../src/app.js?storage-access-recovery');
       assert.equal($('#cart-count').textContent, '0');
+      for (const id of ['#cart-storage-warning', '#cart-modal-storage-warning']) {
+        assert.equal($(id).hidden, false);
+        assert.match($(id).textContent, /saved cart.*unavailable/i);
+      }
       restricted = false;
       windowMock.dispatch('pageshow');
       assert.equal($('#cart-count').textContent, '1');
+      assert.equal($('#cart-storage-warning').hidden, true);
+      assert.equal($('#cart-modal-storage-warning').hidden, true);
       assert.equal(writes, 0, 'restoring the cart needs no write');
+    });
+    await t.test('passive read failure marks last known quantities and clears on unchanged recovery', async () => {
+      nodes.clear();
+      restricted = false;
+      stored = '{"puzzle":1}';
+      writes = 0;
+      await import('../src/app.js?storage-passive-recovery');
+      assert.equal($('#cart-count').textContent, '1');
+      assert.equal($('#cart-storage-warning').hidden, true);
+      restricted = true;
+      windowMock.dispatch('pageshow');
+      assert.equal($('#cart-count').textContent, '1');
+      assert.equal($('#cart-storage-warning').hidden, false);
+      assert.match($('#cart-storage-warning').textContent, /saved cart.*unavailable/i);
+      assert.equal($('#cart-modal-storage-warning').hidden, false);
+      restricted = false;
+      windowMock.dispatch('pageshow');
+      assert.equal($('#cart-count').textContent, '1');
+      assert.equal($('#cart-storage-warning').hidden, true);
+      assert.equal($('#cart-modal-storage-warning').hidden, true);
+      assert.equal(writes, 0);
     });
     await t.test('revocation retains local edits and recovery preserves later remote items', async () => {
       // Independent app load so a failure in the initial-denial reproduction
@@ -723,9 +754,15 @@ test('cart rechecks browser storage access after initial denial or later revocat
       add('car');
       assert.equal($('#cart-count').textContent, '2');
       assert.equal($('#cart-storage-warning').hidden, false);
+      assert.match($('#cart-storage-warning').textContent, /cart not saved/i);
       assert.equal(writes, 0, 'do not use the previously cached storage handle');
       stored = '{"puzzle":2,"teddy":1}';
       restricted = false;
+      windowMock.dispatch('pageshow');
+      assert.equal($('#cart-count').textContent, '2');
+      assert.equal($('#cart-storage-warning').hidden, false);
+      assert.match($('#cart-modal-storage-warning').textContent, /cart not saved/i);
+      assert.equal(writes, 0, 'passive recovery must not write unsaved edits');
       add('car');
       assert.equal($('#cart-count').textContent, '5');
       assert.deepEqual(JSON.parse(stored), { puzzle: 2, teddy: 1, car: 2 });
