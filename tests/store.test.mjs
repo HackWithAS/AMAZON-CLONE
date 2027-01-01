@@ -94,7 +94,7 @@ test('storage failures and malformed data never stop the storefront', () => {
 test('stored empty state differs from unavailable storage', () => {
   assert.equal(readStoredCart({ getItem() { throw Error('unavailable'); } }, catalog), null);
   assert.deepEqual([...readStoredCart({ getItem: () => null }, catalog)], []);
-  assert.deepEqual([...readStoredCart({ getItem: () => '{bad' }, catalog)], []);
+  for(const raw of ['{bad','null','[]','5']) assert.equal(readStoredCart({ getItem:()=>raw },catalog),null);
 });
 
 test('storefront reflects other tabs, applies actions to the latest cart, and keeps unsaved changes', async () => {
@@ -432,7 +432,8 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       stored = value;
     },
   };
-  const mockWindow = { ...node(), localStorage: storage };
+  let clearApproved=false,confirmCount=0;
+  const mockWindow = { ...node(), localStorage: storage,confirm(){confirmCount++;return clearApproved;} };
   const previousDocument = globalThis.document, previousWindow = globalThis.window;
   globalThis.document = mockDocument;
   globalThis.window = mockWindow;
@@ -632,6 +633,27 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       assert.deepEqual(JSON.parse(stored), { teddy: 1 });
       assert.equal(count(), '1');
       assert.equal($('#cart-storage-warning').hidden, true);
+    });
+    await t.test('corrupt persisted cart is not treated as empty or silently replaced', () => {
+      close();
+      stored = '{}'; notifyStorage();
+      stored = '{incomplete'; notifyStorage();
+      assert.equal($('#cart-storage-warning').hidden,false);
+      assert.equal($('#clear-cart').disabled,false,'explicit recovery available even with no visible items');
+      const before=writes;
+      action('add','car');
+      assert.equal(writes,before,'ordinary add never overwrites malformed saved data');
+      assert.equal(stored,'{incomplete');
+      assert.equal(count(),'1');
+      open();
+      clearApproved=false;$('#clear-cart').dispatch('click');
+      assert.equal(confirmCount,1);
+      assert.equal(count(),'1');assert.equal(stored,'{incomplete');
+      clearApproved=true;$('#clear-cart').dispatch('click');
+      assert.equal(confirmCount,2);
+      assert.equal(stored,'{}');assert.equal(count(),'0');
+      assert.equal($('#cart-storage-warning').hidden,true);
+      close();
     });
     await t.test('session resume and dialog opening preserve unsaved changes', () => {
       close();

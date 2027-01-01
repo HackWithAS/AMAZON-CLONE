@@ -24,7 +24,15 @@ const cartDialog = $('#cart-dialog');
 const cartButton = $('#open-cart');
 // A denied read is not proof that the saved cart is empty. Distinguish an
 // uncertain read from pending edits that have not been persisted yet.
+let storageWarningMode = '';
+function updateClearControl() {
+  const button = $('#clear-cart');
+  const disabled = cart.size === 0 && !storageWarningMode;
+  if (disabled && cartDialog.open && document.activeElement === button) $('#close-cart').focus();
+  button.disabled = disabled;
+}
 function showStorageWarning(mode = '') {
+  storageWarningMode = mode;
   const message = mode === 'pending'
     ? 'Cart not saved. Changes are only in this tab until browser storage works again.'
     : 'Saved cart is unavailable. Items shown may be incomplete or out of date.';
@@ -33,6 +41,7 @@ function showStorageWarning(mode = '') {
     if (mode) warning.textContent = message;
     warning.hidden = !mode;
   }
+  updateClearControl();
 }
 showStorageWarning(initialCart === null ? 'unavailable' : '');
 
@@ -110,12 +119,7 @@ function refreshCart() {
   updateProductQuantities(cart);
   $('#cart-empty').hidden = summary.count > 0;
   $('#subtotal').textContent = money(summary.subtotal);
-  const clearButton = $('#clear-cart');
-  // Another tab may clear the cart while the keyboard cursor is on Clear.
-  if (summary.count === 0 && cartDialog.open && document.activeElement === clearButton) {
-    $('#close-cart').focus();
-  }
-  clearButton.disabled = summary.count === 0;
+  updateClearControl();
   return summary;
 }
 
@@ -128,24 +132,25 @@ function syncStoredCart(mergePending = false) {
   }
   // A successful read restores certainty even if quantities did not change.
   // It does not save pending edits or justify hiding that separate warning.
-  showStorageWarning(pendingChanges.size ? 'pending' : '');
   // Before a deliberate edit, calculate from the latest untouched quantities
   // while retaining the quantities/removals this tab could not save yet.
   // Passive tab-resume/storage events still preserve the local session view.
   if (mergePending) {
     for (const [id, quantity] of pendingChanges) setQuantity(latest, id, quantity);
   }
-  if (cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity)) return;
-  cart = latest;
-  refreshCart();
+  const unchanged = cart.size === latest.size && [...cart].every(([id, quantity]) => latest.get(id) === quantity);
+  if (!unchanged) cart = latest;
+  showStorageWarning(pendingChanges.size ? 'pending' : '');
+  if (!unchanged) refreshCart();
 }
 
 function persistCart() {
   const storage = browserStorage();
   const latest = readStoredCart(storage, catalog);
   let saved = false;
-  // A failed read must never authorize replacing unknown saved items.
-  if (latest !== null) {
+  // A failed or corrupt read must not authorize replacing unknown items.
+  // An explicit confirmed clear is the only exception.
+  if (latest !== null || pendingClear) {
     const merged = pendingClear ? new Map() : latest;
     for (const [id, quantity] of pendingChanges) setQuantity(merged, id, quantity);
     saved = saveCart(storage, merged);
@@ -268,6 +273,8 @@ cartDialog.addEventListener('click', event => {
   if (dismiss) cartDialog.close();
 });
 $('#clear-cart').addEventListener('click', () => {
+  if ((storageWarningMode || readStoredCart(browserStorage(), catalog) === null) &&
+      !window.confirm('The saved cart may be unreadable or out of date. Clear all saved and local cart items?')) return;
   cart.clear();
   pendingChanges.clear();
   pendingClear = true;
