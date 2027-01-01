@@ -860,15 +860,25 @@ test('product cards give visible, current cart feedback without moving keyboard 
 test('restored native filter controls stay synchronized with the storefront on resume', async t => {
   const nodes = new Map();
   let mockDocument;
+  const walk = root => [root, ...root.children.flatMap(walk)];
   function node() {
     const listeners = new Map();
     const attributes = new Map();
     return {
       value: '', checked: false, dataset: {}, children: [], attributes,
       setAttribute(name, value) { attributes.set(name, value); },
-      contains() { return false; },
+      contains(target) { return walk(this).includes(target); },
+      querySelectorAll(selector) {
+        return selector === 'button[data-action="add"]'
+          ? walk(this).filter(n => n.dataset.action === 'add') : [];
+      },
       append(...children) { this.children.push(...children); },
-      replaceChildren(...children) { this.children = children; },
+      replaceChildren(...children) {
+        if (mockDocument?.activeElement && this.contains(mockDocument.activeElement)) {
+          mockDocument.activeElement = null; // Browser drops focus when a focused child is removed.
+        }
+        this.children = children;
+      },
       addEventListener(type, handler) { listeners.set(type, handler); },
       dispatch(type, event = {}) { listeners.get(type)?.(event); },
       focus() { mockDocument.activeElement = this; },
@@ -914,6 +924,24 @@ test('restored native filter controls stay synchronized with the storefront on r
       assert.equal($('#result-count').textContent, '1 item');
       assert.equal(categoryButtons.find(button => button.dataset.category === 'toys').attributes.get('aria-pressed'), 'true');
       assert.equal(mockDocument.activeElement, search);
+    });
+    await t.test('restored sort keeps focus on the same available product', () => {
+      const add = id => walk($('#product-grid')).find(n => n.dataset.action === 'add' && n.dataset.id === id);
+      restored({category:'all'});mockWindow.dispatch('pageshow');
+      const before = add('puzzle');
+      before.focus();
+      restored({category:'all',sort:'price-low'});
+      mockWindow.dispatch('pageshow',{persisted:true});
+      const after=add('puzzle');
+      assert.notEqual(after,before,'sort should rebuild the reordered results');
+      assert.equal(mockDocument.activeElement,after,'restore focus to equivalent visible product');
+    });
+    await t.test('removed focused product moves focus to the catalog heading', () => {
+      const add = walk($('#product-grid')).find(n => n.dataset.action==='add' && n.dataset.id==='puzzle');
+      add.focus();
+      restored({category:'kitchen'});
+      mockWindow.dispatch('pageshow',{persisted:true});
+      assert.equal(mockDocument.activeElement,$('#catalog-heading'),'removed product must not strand keyboard focus');
     });
     await t.test('returning to the visible tab also updates empty-results state', () => {
       restored({ query: 'nonexistent product' });

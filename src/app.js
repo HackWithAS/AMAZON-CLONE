@@ -43,7 +43,19 @@ const announce = message => {
 
 function refreshCatalog() {
   const products = filterCatalog(catalog, filters);
-  renderProducts($('#product-grid'), products, cart);
+  const grid = $('#product-grid');
+  const active = document.activeElement;
+  // Restored form controls can trigger a rebuild without a deliberate
+  // click. A focused product button must not disappear under the keyboard.
+  const focusedProduct = active?.dataset?.action === 'add' && grid.contains(active)
+    ? active.dataset.id : null;
+  renderProducts(grid, products, cart);
+  if (focusedProduct) {
+    const equivalent = [...grid.querySelectorAll('button[data-action="add"]')]
+      .find(button => button.dataset.id === focusedProduct);
+    if (equivalent) equivalent.focus({ preventScroll: true });
+    else $('#catalog-heading').focus();
+  }
   $('#result-count').textContent = `${products.length} ${products.length === 1 ? 'item' : 'items'}`;
   $('#empty-results').hidden = products.length !== 0;
   for (const tab of document.querySelectorAll('[data-category]')) {
