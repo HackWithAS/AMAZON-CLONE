@@ -34,12 +34,19 @@ function updateClearControl() {
 function showStorageWarning(mode = '') {
   storageWarningMode = mode;
   const message = mode === 'pending'
-    ? 'Cart not saved. Changes are only in this tab until browser storage works again.'
+    ? 'Cart not saved. Retry saving when browser storage works; closing this tab may lose changes.'
     : 'Saved cart is unavailable. Items shown may be incomplete or out of date.';
-  for (const id of ['#cart-storage-warning', '#cart-modal-storage-warning']) {
-    const warning = $(id);
+  for (const [id, retryId] of [['#cart-storage-warning', '#retry-cart-save'],
+    ['#cart-modal-storage-warning', '#retry-modal-cart-save']]) {
+    const warning = $(id), retry = $(retryId);
     if (mode) warning.textContent = message;
     warning.hidden = !mode;
+    // Move keyboard focus before hiding the focused recovery control.
+    if (!mode && document.activeElement === retry) {
+      (cartDialog.open ? $('#close-cart') : cartButton).focus();
+    }
+    retry.textContent = mode === 'pending' ? 'Retry saving cart' : 'Reload saved cart';
+    retry.hidden = !mode;
   }
   updateClearControl();
 }
@@ -272,6 +279,24 @@ cartDialog.addEventListener('click', event => {
   resetBackdropPress();
   if (dismiss) cartDialog.close();
 });
+function retryCartStorage() {
+  if (!storageWarningMode) return;
+  if (pendingClear || pendingChanges.size) {
+    // Retry a deliberate whole-cart clear only after reconfirming its
+    // effect on items another tab may have saved during the outage.
+    if (pendingClear && !window.confirm('Retry clearing all saved cart items, including changes from other tabs?')) return;
+    const saved = persistCart();
+    refreshCart();
+    announce(saved ? 'Cart saved.' : 'Cart not saved. Retry when browser storage works.');
+    return;
+  }
+  // A failed read without local edits needs only a read, never a write.
+  syncStoredCart();
+  announce(storageWarningMode ? 'Saved cart is still unavailable.' : 'Saved cart reloaded.');
+}
+for (const id of ['#retry-cart-save', '#retry-modal-cart-save']) {
+  $(id).addEventListener('click', retryCartStorage);
+}
 $('#clear-cart').addEventListener('click', () => {
   if ((storageWarningMode || readStoredCart(browserStorage(), catalog) === null) &&
       !window.confirm('The saved cart may be unreadable or out of date. Clear all saved and local cart items?')) return;

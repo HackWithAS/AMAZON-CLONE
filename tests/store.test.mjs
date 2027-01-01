@@ -12,6 +12,14 @@ test('both storage warnings are initially hidden, visible text rather than live-
   }
 });
 
+test('both retry controls start hidden and reference the corresponding warning', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const [id, warning] of [['retry-cart-save', 'cart-storage-warning'],
+    ['retry-modal-cart-save', 'cart-modal-storage-warning']]) {
+    assert.match(html, new RegExp('<button id="' + id + '" type="button" class="storage-retry" aria-describedby="' + warning + '" hidden>'));
+  }
+});
+
 test('catalog contains unique IDs and integer cent prices', () => {
   assert.equal(new Set(catalog.map(product => product.id)).size, catalog.length);
   for (const item of catalog) {
@@ -670,6 +678,61 @@ test('cart refreshes at session boundaries and keeps modal feedback accessible',
       assert.equal($('#subtotal').textContent, '$39.98');
       close();
       failWrite = false;
+    });
+    await t.test('retry saves pending edits without changing quantities or losing remote products', () => {
+      assert.equal($('#retry-cart-save').hidden,false);
+      open();
+      assert.equal($('#retry-modal-cart-save').hidden,false);
+      const before=writes;
+      failWrite=true;
+      $('#retry-modal-cart-save').dispatch('click');
+      assert.equal(writes,before);
+      assert.equal(count(),'2');
+      assert.equal($('#retry-modal-cart-save').hidden,false);
+      failWrite=false;
+      $('#retry-modal-cart-save').focus();
+      $('#retry-modal-cart-save').dispatch('click');
+      assert.deepEqual(JSON.parse(stored),{puzzle:3,car:2});
+      assert.equal(count(),'5');
+      assert.equal(writes,before+1);
+      assert.equal($('#retry-cart-save').hidden,true);
+      assert.equal($('#retry-modal-cart-save').hidden,true);
+      assert.equal(mockDocument.activeElement,$('#close-cart'));
+      close();
+    });
+    await t.test('unavailable saved cart can be reloaded with no write', () => {
+      failRead=true;notifyStorage();
+      assert.equal($('#retry-cart-save').hidden,false);
+      assert.match($('#retry-cart-save').textContent,/reload saved cart/i);
+      failRead=false;stored='{"teddy":3}';
+      const before=writes;
+      $('#retry-cart-save').focus();
+      $('#retry-cart-save').dispatch('click');
+      assert.equal(count(),'3');
+      assert.equal(writes,before);
+      assert.equal($('#retry-cart-save').hidden,true);
+      assert.equal(mockDocument.activeElement,$('#open-cart'));
+    });
+    await t.test('retry never overwrites corrupt saved data without deliberate clear', () => {
+      stored='{broken';notifyStorage();action('add','car');
+      const before=writes;$('#retry-cart-save').dispatch('click');
+      assert.equal(stored,'{broken');assert.equal(writes,before);
+      assert.equal($('#retry-cart-save').hidden,false);
+      stored='{"puzzle":2}';$('#retry-cart-save').dispatch('click');
+      assert.deepEqual(JSON.parse(stored),{puzzle:2,car:1});
+    });
+    await t.test('retrying an unsaved whole-cart clear asks before clearing newly saved items', () => {
+      open();failWrite=true;$('#clear-cart').dispatch('click');
+      assert.equal(count(),'0');
+      stored='{"teddy":4}';failWrite=false;
+      const before=writes,confirmBefore=confirmCount;
+      clearApproved=false;$('#retry-modal-cart-save').dispatch('click');
+      assert.equal(writes,before);assert.equal(stored,'{"teddy":4}');
+      assert.equal(confirmCount,confirmBefore+1);
+      clearApproved=true;$('#retry-modal-cart-save').dispatch('click');
+      assert.deepEqual(JSON.parse(stored),{});
+      assert.equal(confirmCount,confirmBefore+2);
+      close();
     });
   } finally {
     globalThis.document = previousDocument;
